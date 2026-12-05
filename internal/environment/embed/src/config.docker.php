@@ -158,6 +158,11 @@ $c->extend('options', function ($options)
 		$options['imageLibrary'] = 'imPecl';
 	}
 
+	if (getenv_docker('XF_VIPS_ENABLE'))
+	{
+		$options['xfvipsEnabled'] = true;
+	}
+
 	if (getenv_docker('XF_XFMG_FFMPEG_ENABLE'))
 	{
 		$options['xfmgFfmpeg'] = [

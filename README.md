@@ -226,6 +226,7 @@ an image rebuild.
 | `XF_CACHE_SESSIONS`          | Enables or disables caching XenForo user sessions                                                       |
 | `XF_CACHE_PAGES`             | Enables or disables the XenForo guest page cache                                                        |
 | `XF_IMAGICK_ENABLE`          | Enables or disables ImageMagick for image processing <sup>[1](#updating-environments)</sup>             |
+| `XF_VIPS_ENABLE`             | Enables or disables libvips (XFVips add-on) for image processing <sup>[1](#updating-environments)</sup> |
 | `XF_XFMG_FFMPEG_ENABLE`      | Enables or disables FFmpeg features in the XenForo Media Gallery <sup>[1](#updating-environments)</sup> |
 | `XF_DEBUG`                   | Enables or disables XenForo debug mode                                                                  |
 | `XF_DEVELOPMENT`             | Enables or disables XenForo [development mode](#development-mode)                                       |
@@ -280,6 +281,7 @@ to be changed.
 | `PHP_VERSION_IMAGICK`   | Sets the Imagick extension version <sup>[1](#updating-environments)</sup>                           |
 | `PHP_VERSION_REDIS`     | Sets the PhpRedis extension version <sup>[1](#updating-environments)</sup>                          |
 | `PHP_VERSION_SQLSRV`    | Sets the SQL Server PHP extensions version <sup>[1](#updating-environments)</sup>                   |
+| `PHP_VERSION_VIPS`      | Sets the libvips extension version <sup>[1](#updating-environments)</sup>                           |
 | `PHP_VERSION_XDEBUG`    | Sets the Xdebug extension version <sup>[1](#updating-environments)</sup>                            |
 | `PHP_VERSION_YAML`      | Sets the YAML extension version <sup>[1](#updating-environments)</sup>                              |
 | `POSTGRES_VERSION`      | Sets the PostgreSQL image version                                                                   |
