@@ -225,8 +225,9 @@ an image rebuild.
 | `XF_XFES_SEARCH_PASSWORD`    | Sets the Elasticsearch password (defaults for `elasticsearch`)                                          |
 | `XF_CACHE_SESSIONS`          | Enables or disables caching XenForo user sessions                                                       |
 | `XF_CACHE_PAGES`             | Enables or disables the XenForo guest page cache                                                        |
-| `XF_IMAGICK_ENABLE`          | Enables or disables ImageMagick for image processing <sup>[1](#updating-environments)</sup>             |
-| `XF_VIPS_ENABLE`             | Enables or disables libvips (XFVips add-on) for image processing <sup>[1](#updating-environments)</sup> |
+| `XF_IMAGICK_ENABLE`          | Installs the Imagick extension <sup>[1](#updating-environments)</sup>                                   |
+| `XF_VIPS_ENABLE`             | Installs the libvips extension for the XFVips add-on <sup>[1](#updating-environments)</sup>             |
+| `XF_IMAGE_DRIVER`            | Forces the image driver: `gd`, `imagick` or `libvips` (empty: control panel setting)                    |
 | `XF_XFMG_FFMPEG_ENABLE`      | Enables or disables FFmpeg features in the XenForo Media Gallery <sup>[1](#updating-environments)</sup> |
 | `XF_DEBUG`                   | Enables or disables XenForo debug mode                                                                  |
 | `XF_DEVELOPMENT`             | Enables or disables XenForo [development mode](#development-mode)                                       |
