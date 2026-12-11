@@ -8,6 +8,7 @@ ARG PHP_VERSION_IGBINARY=^3.2.17RC1@RC
 ARG PHP_VERSION_IMAGICK=^3.8.1
 ARG PHP_VERSION_REDIS=^6.3.0
 ARG PHP_VERSION_SQLSRV=^5.13.3
+ARG PHP_VERSION_VIPS=^0.1.0
 ARG PHP_VERSION_XDEBUG=^3.5.3
 ARG PHP_VERSION_YAML=^2.3.0
 
@@ -16,6 +17,7 @@ ARG PHP_BUILD_MYSQL=0
 ARG PHP_BUILD_PGSQL=0
 ARG PHP_BUILD_REDIS=0
 ARG PHP_BUILD_SQLSRV=0
+ARG PHP_BUILD_VIPS=0
 ARG PHP_INSTALL_FFMPEG=0
 
 FROM php:${PHP_VERSION}-${PHP_VARIANT}-alpine AS php
@@ -33,6 +35,7 @@ ARG PHP_VERSION_IGBINARY
 ARG PHP_VERSION_IMAGICK
 ARG PHP_VERSION_REDIS
 ARG PHP_VERSION_SQLSRV
+ARG PHP_VERSION_VIPS
 ARG PHP_VERSION_XDEBUG
 ARG PHP_VERSION_YAML
 
@@ -41,6 +44,7 @@ ARG PHP_BUILD_MYSQL
 ARG PHP_BUILD_PGSQL
 ARG PHP_BUILD_REDIS
 ARG PHP_BUILD_SQLSRV
+ARG PHP_BUILD_VIPS
 ARG PHP_INSTALL_FFMPEG
 
 RUN set -eux; \
@@ -134,6 +138,27 @@ RUN --mount=type=bind,from=ghcr.io/php/pie:bin,source=/pie,target=/usr/local/bin
         pie install --no-interaction --no-cache "imagick/imagick:${PHP_VERSION_IMAGICK}"; \
         rm -rf /tmp/pie; \
         apk del .php-deps-imagick-build; \
+    fi;
+
+RUN --mount=type=bind,from=ghcr.io/php/pie:bin,source=/pie,target=/usr/local/bin/pie \
+    set -eux; \
+    export PIE_WORKING_DIRECTORY=/tmp/pie; \
+    if [ "${PHP_BUILD_VIPS}" -ne 0 ]; then \
+        if [ "$(php-config --vernum)" -lt 80100 ]; then \
+            echo "warning: libvips needs PHP 8.1 or later; skipping it" >&2; \
+        else \
+            apk add --no-cache --virtual .php-deps-vips \
+                vips \
+            ; \
+            apk add --no-cache --virtual .php-deps-vips-build \
+                ${PHPIZE_DEPS} \
+                libtool \
+                vips-dev \
+            ; \
+            pie install --no-interaction --no-cache "xenforo/libvips:${PHP_VERSION_VIPS}"; \
+            rm -rf /tmp/pie; \
+            apk del .php-deps-vips-build; \
+        fi; \
     fi;
 
 RUN --mount=type=bind,from=ghcr.io/php/pie:bin,source=/pie,target=/usr/local/bin/pie \

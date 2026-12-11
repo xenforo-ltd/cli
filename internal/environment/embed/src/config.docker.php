@@ -153,9 +153,21 @@ $c->extend('options', function ($options)
 		$options['xfesConfig'] = $xfesConfig;
 	}
 
-	if (getenv_docker('XF_IMAGICK_ENABLE'))
+	switch (strtolower(trim(getenv_docker('XF_IMAGE_DRIVER'))))
 	{
-		$options['imageLibrary'] = 'imPecl';
+		case 'gd':
+			$options['imageLibrary'] = 'gd';
+			$options['xfvipsEnabled'] = false;
+			break;
+
+		case 'imagick':
+			$options['imageLibrary'] = 'imPecl';
+			$options['xfvipsEnabled'] = false;
+			break;
+
+		case 'libvips':
+			$options['xfvipsEnabled'] = true;
+			break;
 	}
 
 	if (getenv_docker('XF_XFMG_FFMPEG_ENABLE'))
