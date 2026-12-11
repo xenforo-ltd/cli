@@ -124,20 +124,19 @@ winget:
       - xenforo
 
     skip_upload: auto
-    commit_msg_template: "XenForo CLI: {{.Version}}"
+    commit_msg_template: "Update: {{ .PackageIdentifier }} to {{ .Version }}"
 
     repository:
       owner: xenforo-ltd
       name: winget-pkgs
       token: "{{ .Env.GORELEASER_GITHUB_TOKEN }}"
       branch: "xenforo-cli-{{.Version}}"
-      # Keep PR submission manual until the first human-reviewed PR is merged.
-      # pull_request:
-      #   enabled: true
-      #   base:
-      #     owner: microsoft
-      #     name: winget-pkgs
-      #     branch: master
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
 
     commit_author:
       name: github-actions[bot]
