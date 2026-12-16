@@ -227,7 +227,7 @@ an image rebuild.
 | `XF_CACHE_PAGES`             | Enables or disables the XenForo guest page cache                                                        |
 | `XF_IMAGICK_ENABLE`          | Installs the Imagick extension <sup>[1](#updating-environments)</sup>                                   |
 | `XF_VIPS_ENABLE`             | Installs the libvips extension for the XFVips add-on <sup>[1](#updating-environments)</sup>             |
-| `XF_IMAGE_DRIVER`            | Forces the image driver: `gd`, `imagick` or `libvips` (empty: control panel setting)                    |
+| `XF_IMAGE_DRIVER`            | Sets the [image driver](#image-drivers): `gd`, `imagick` or `libvips` (empty: control panel setting)    |
 | `XF_XFMG_FFMPEG_ENABLE`      | Enables or disables FFmpeg features in the XenForo Media Gallery <sup>[1](#updating-environments)</sup> |
 | `XF_DEBUG`                   | Enables or disables XenForo debug mode                                                                  |
 | `XF_DEVELOPMENT`             | Enables or disables XenForo [development mode](#development-mode)                                       |
@@ -259,6 +259,21 @@ development output, uses unminified JavaScript, and makes background job errors
 visible. It also disables live payments, statistics collection, sitemap
 submission, CAPTCHAs, and email confirmation, removes registration delays, and
 extends admin sessions.
+
+#### Image drivers
+
+`XF_IMAGE_DRIVER` overrides the image driver chosen in the control panel. Leave
+it empty to use the control panel setting. Other values are ignored.
+
+| Value     | Requires                                                                                                                                |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `gd`      | Nothing                                                                                                                                 |
+| `imagick` | `XF_IMAGICK_ENABLE=1`. Without the extension, XenForo uses GD                                                                           |
+| `libvips` | `XF_VIPS_ENABLE=1`, PHP 8.1 or later, and the XFVips add-on installed and enabled. Without them, XenForo uses the control panel setting |
+
+`XF_IMAGICK_ENABLE` and `XF_VIPS_ENABLE` only install the extensions. Earlier
+versions also forced Imagick when `XF_IMAGICK_ENABLE=1`. To keep that behaviour,
+add `XF_IMAGE_DRIVER=imagick` to `.env`.
 
 #### Advanced configuration
 
