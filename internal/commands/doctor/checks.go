@@ -142,7 +142,8 @@ func trimNewline(output []byte) string {
 	return strings.TrimSuffix(string(output), "\n")
 }
 
-// checkGit records whether Git is available and its version.
+// checkGit records whether Git is available and its version. Only worktrees
+// use Git, so a missing Git is a warning rather than an error.
 func (d *doctor) checkGit(ctx context.Context) {
 	result := &checkResult{
 		name: "Git",
@@ -152,9 +153,9 @@ func (d *doctor) checkGit(ctx context.Context) {
 
 	output, err := cmd.Output()
 	if err != nil {
-		result.status = statusError
-		result.message = "Git is not installed or not in PATH"
-		result.suggestion = "Install Git: https://git-scm.com/downloads"
+		result.status = statusWarning
+		result.message = "Git is not installed or not in PATH (needed only for worktrees)"
+		result.suggestion = "To use worktrees, install Git: https://git-scm.com/downloads"
 	} else {
 		result.status = statusOK
 		result.message = trimNewline(output)
