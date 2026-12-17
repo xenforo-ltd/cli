@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/xenforo-ltd/cli/internal/clierror"
 	"github.com/xenforo-ltd/cli/internal/ui"
 )
 
@@ -33,9 +34,23 @@ func Run(ctx context.Context, checkOnly bool) error {
 		ui.PrintKeyValuePadded([]ui.KVPair{ui.KV("Release notes", ui.URL.Render(info.releaseURL))})
 	}
 
+	manager, managed := installedPackageManager()
+
 	if checkOnly {
-		ui.PrintHint("Run " + ui.Command.Render("xf self-update") + " to install")
+		installCmd := "xf self-update"
+		if managed {
+			installCmd = manager.upgradeCmd
+		}
+
+		ui.PrintHint("Run " + ui.Command.Render(installCmd) + " to install")
 		return nil
+	}
+
+	if managed {
+		return clierror.WithHint(
+			fmt.Errorf("xf was installed with %s, which must install its updates", manager.name),
+			"Run "+ui.Command.Render(manager.upgradeCmd)+" to update",
+		)
 	}
 
 	ui.PrintSubstep("Downloading " + info.assetName)
@@ -90,4 +105,16 @@ func Run(ctx context.Context, checkOnly bool) error {
 	})
 
 	return nil
+}
+
+// installedPackageManager reports the package manager that owns the running
+// binary. A path that cannot be resolved is treated as unmanaged, leaving the
+// update itself to report the failure.
+func installedPackageManager() (packageManager, bool) {
+	execPath, err := installedExecutable()
+	if err != nil {
+		return packageManager{}, false
+	}
+
+	return detectPackageManager(execPath)
 }
