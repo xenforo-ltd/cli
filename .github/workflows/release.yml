@@ -37,7 +37,7 @@ jobs:
       - name: Generate changelog
         uses: orhun/git-cliff-action@v4.9.1
         with:
-          version: v2.13.0
+          version: v2.14.2
           args: --verbose --current --strip all
         env:
           # Written outside the checkout: GoReleaser refuses to run on a dirty tree.

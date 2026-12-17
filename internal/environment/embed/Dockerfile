@@ -7,7 +7,7 @@ ARG PHP_VERSION_COMPOSER=2.11
 ARG PHP_VERSION_IGBINARY=^3.2.17RC1@RC
 ARG PHP_VERSION_IMAGICK=^3.8.1
 ARG PHP_VERSION_REDIS=^6.3.0
-ARG PHP_VERSION_SQLSRV=^5.13.3
+ARG PHP_VERSION_SQLSRV=^5.14.0
 ARG PHP_VERSION_VIPS=^0.1.0
 ARG PHP_VERSION_XDEBUG=^3.5.3
 ARG PHP_VERSION_YAML=^2.3.0
@@ -207,8 +207,8 @@ RUN --mount=type=bind,from=ghcr.io/php/pie:bin,source=/pie,target=/usr/local/bin
     set -eux; \
     export PIE_WORKING_DIRECTORY=/tmp/pie; \
     if [ "${PHP_BUILD_SQLSRV}" -ne 0 ]; then \
-        odbc_package="msodbcsql18_18.7.1.1-1_${TARGETARCH}.apk"; \
-        curl -fsSLO "https://download.microsoft.com/download/ade174b7-8cea-4543-91a6-c33ae320c2f0/${odbc_package}"; \
+        odbc_package="msodbcsql18_18.7.2.1-1_${TARGETARCH}.apk"; \
+        curl -fsSLO "https://download.microsoft.com/download/5b705670-6f53-4df8-a084-d6c6098d95d7/${odbc_package}"; \
         apk add --no-cache --allow-untrusted "${odbc_package}"; \
         rm "${odbc_package}"; \
         apk add --no-cache --virtual .php-deps-sqlsrv unixodbc; \
