@@ -17,7 +17,7 @@ for XenForo CLI.
 This command checks:
   - Credential storage availability
   - Authentication status
-  - Git installation
+  - Git installation (used by worktrees)
   - Docker installation and daemon status
   - Cache directory permissions
   - Disk space availability
