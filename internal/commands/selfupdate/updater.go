@@ -136,12 +136,7 @@ func (u *updater) checkForUpdate(ctx context.Context) (*updateInfo, error) {
 
 // update downloads and applies the new version.
 func (u *updater) update(ctx context.Context, info *updateInfo, progressFn func(downloaded, total int64)) error {
-	execPath, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("failed to get executable path: %w", err)
-	}
-
-	execPath, err = filepath.EvalSymlinks(execPath)
+	execPath, err := installedExecutable()
 	if err != nil {
 		return fmt.Errorf("failed to resolve executable path: %w", err)
 	}

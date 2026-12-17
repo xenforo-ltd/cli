@@ -39,6 +39,12 @@ winget install XenForo.CLI
 Download the latest binary archive from the
 [releases page](https://github.com/xenforo-ltd/cli/releases).
 
+### Updating
+
+Update with the package manager you installed with: `brew upgrade xf-cli` or
+`winget upgrade XenForo.CLI`. For a binary downloaded from GitHub Releases, run
+`xf self-update`.
+
 ## Quick start
 
 ```bash
