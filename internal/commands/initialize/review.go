@@ -13,7 +13,6 @@ import (
 	"github.com/xenforo-ltd/cli/internal/clierror"
 	"github.com/xenforo-ltd/cli/internal/customerapi"
 	"github.com/xenforo-ltd/cli/internal/downloads"
-	"github.com/xenforo-ltd/cli/internal/environment"
 	"github.com/xenforo-ltd/cli/internal/setup"
 	"github.com/xenforo-ltd/cli/internal/ui"
 )
@@ -521,47 +520,14 @@ func editEnvValues(opts *InitOptions) error {
 	}
 }
 
-// defaultPHPVersionFallback is used only if the embedded .env.default
-// template cannot be read or no longer documents a default PHP_VERSION;
-// this should not happen outside of a corrupted binary.
-const defaultPHPVersionFallback = "8.5"
-
-// defaultPHPVersion reads the default PHP_VERSION from the same embedded
-// .env.default template that `xf init` writes, so this preview never drifts
-// from the value shipped in the Docker files.
-// The line is commented out there (`#PHP_VERSION=8.5`) because Docker's
-// own default (compose.yaml's `${PHP_VERSION:-8.5}`) takes over when unset.
-func defaultPHPVersion() string {
-	data, err := environment.GetDockerFile(".env.default")
-	if err != nil {
-		return defaultPHPVersionFallback
-	}
-
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "#"))
-		if v, ok := strings.CutPrefix(line, "PHP_VERSION="); ok {
-			return strings.TrimSpace(v)
-		}
-	}
-
-	return defaultPHPVersionFallback
-}
-
 // currentEnvPreview combines instance defaults and overrides for review, hiding
 // contexts and default debug and development values.
 func currentEnvPreview(opts *InitOptions) map[string]string {
-	base := map[string]string{
+	merged := map[string]string{
 		"XF_INSTANCE": opts.InstanceName,
 		"XF_EMAIL":    opts.AdminEmail,
-		"PHP_VERSION": defaultPHPVersion(),
+		"XF_TITLE":    setup.InstanceTitle(opts.SiteTitle, opts.InstanceName),
 	}
-
-	base["XF_TITLE"] = setup.InstanceTitle(opts.SiteTitle, opts.InstanceName)
-
-	merged := map[string]string{}
-
-	maps.Copy(merged, base)
-
 	maps.Copy(merged, opts.envResolved)
 
 	delete(merged, "XF_CONTEXTS")
