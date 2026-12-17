@@ -33,9 +33,11 @@ Fresh Install Mode (default):
   8. Runs 'composer install' if composer.json is present
   9. Runs 'xf:install' to complete the installation
 
-Existing Directory Mode (--existing flag):
-  For core developers who already have XenForo source files checked out.
-  This mode skips downloading and only sets up Docker configuration.
+Existing Directory Mode (--existing flag, or detected from src/XF.php):
+  For XenForo files you already have, such as a Git checkout or a copy of a
+  live forum. This mode skips downloading, needs no authentication, and only
+  sets up Docker configuration. It installs XenForo only with --up and the
+  admin credential flags.
 
   1. Detects existing XenForo installation (src/XF.php)
   2. Extracts Docker configuration files
