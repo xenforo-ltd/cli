@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-12-27
+
+### Features
+
+- **Breaking**: Libvips and XF_IMAGE_DRIVER
+
+### Bug fixes
+
+- *(build)* Accept phrases without `global_cache`
+- *(build)* Warn on omitted BB code settings
+
+### Refactor
+
+- *(init)* Only preview explicit PHP versions
+
+### Miscellaneous
+
+- Open WinGet PRs for stable releases
+
 ## [0.5.1] - 2026-11-03
 
 ### Features
@@ -28,6 +47,7 @@ All notable changes to this project will be documented in this file.
 - Clarify project contribution guidance
 - Improve CLI usage documentation
 - Align support and issue guidance
+- Correct 0.5.1 release comparison link
 
 ### Style
 
@@ -668,6 +688,7 @@ All notable changes to this project will be documented in this file.
 - Include zip and unzip tools in image
 - Introduce XF CLI tool
 
+[0.6.0]: https://github.com/xenforo-ltd/cli/compare/v0.5.1..v0.6.0
 [0.5.1]: https://github.com/xenforo-ltd/cli/compare/v0.5.0..v0.5.1
 [0.5.0]: https://github.com/xenforo-ltd/cli/compare/v0.4.0..v0.5.0
 [0.4.0]: https://github.com/xenforo-ltd/cli/compare/v0.3.0..v0.4.0
