@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] - 2026-12-27
+
+### Refactor
+
+- *(build)* Unify omitted field rules
+
+### Miscellaneous
+
+- Use a separate token for WinGet pull requests
+
 ## [0.6.0] - 2026-12-27
 
 ### Features
@@ -688,6 +698,7 @@ All notable changes to this project will be documented in this file.
 - Include zip and unzip tools in image
 - Introduce XF CLI tool
 
+[0.6.1]: https://github.com/xenforo-ltd/cli/compare/v0.6.0..v0.6.1
 [0.6.0]: https://github.com/xenforo-ltd/cli/compare/v0.5.1..v0.6.0
 [0.5.1]: https://github.com/xenforo-ltd/cli/compare/v0.5.0..v0.5.1
 [0.5.0]: https://github.com/xenforo-ltd/cli/compare/v0.4.0..v0.5.0
