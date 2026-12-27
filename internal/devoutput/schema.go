@@ -3,18 +3,18 @@ package devoutput
 import "strings"
 
 // definition describes a development-output type, its record keys and sort order,
-// and its release XML format.
+// and its release XML format. Each ignored field maps to its compact JSON default,
+// or an empty string to ignore all values without warning.
 type definition struct {
-	directory       string
-	container       string
-	keys            []string
-	separator       string
-	order           []string
-	numeric         []string
-	suffix          string
-	ignored         []string
-	omittedDefaults map[string]string
-	element         element
+	directory string
+	container string
+	keys      []string
+	separator string
+	order     []string
+	numeric   []string
+	suffix    string
+	ignored   map[string]string
+	element   element
 }
 
 // element describes how a record supplies an XML element's attributes, content,
@@ -89,7 +89,7 @@ var definitions = []definition{
 	},
 	{
 		directory: "admin_navigation", container: "admin_navigation", keys: []string{"navigation_id"},
-		ignored: []string{"super_admin_only"},
+		ignored: map[string]string{"super_admin_only": ""},
 		element: element{name: "admin_navigation_entry", attributes: attributes("navigation_id parent_navigation_id display_order link icon admin_permission_id debug_only development_only hide_no_children")},
 	},
 	{
@@ -102,12 +102,12 @@ var definitions = []definition{
 	},
 	{
 		directory: "api_scopes", container: "api_scopes", keys: []string{"api_scope_id"},
-		ignored: []string{"usable_with_oauth_clients"},
+		ignored: map[string]string{"usable_with_oauth_clients": ""},
 		element: element{name: "api_scope", attributes: attributes("api_scope_id")},
 	},
 	{
 		directory: "bb_codes", container: "bb_codes", keys: []string{"bb_code_id"},
-		omittedDefaults: map[string]string{"editor_display": `"inline"`, "structure_definition": "[]"},
+		ignored: map[string]string{"editor_display": `"inline"`, "structure_definition": "[]"},
 		element: element{
 			name: "bb_code", attributes: attributes("bb_code_id bb_code_mode has_option callback_class callback_method option_regex trim_lines_after plain_children disable_smilies disable_nl2br disable_autolink allow_empty allow_signature editor_icon_type editor_icon_value active"),
 			children: []element{
@@ -172,7 +172,7 @@ var definitions = []definition{
 		element: element{name: "navigation_entry", attributes: attributes("navigation_id parent_navigation_id display_order navigation_type_id enabled"), content: field{source: "type_config", format: compactJSON}, cdata: true},
 	},
 	{
-		directory: "option_groups", container: "option_groups", keys: []string{"group_id"}, ignored: []string{"advanced"},
+		directory: "option_groups", container: "option_groups", keys: []string{"group_id"}, ignored: map[string]string{"advanced": ""},
 		element: element{name: "group", attributes: attributes("group_id icon display_order debug_only")},
 	},
 	{

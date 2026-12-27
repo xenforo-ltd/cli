@@ -132,7 +132,7 @@ func (d definition) read(ctx context.Context, root *os.Root, warnings map[string
 		allowed["hash"] = true
 	}
 
-	for _, key := range slices.Concat(d.keys, d.ignored) {
+	for _, key := range d.keys {
 		allowed[key] = true
 	}
 
@@ -158,13 +158,14 @@ func (d definition) read(ctx context.Context, root *os.Root, warnings map[string
 				continue
 			}
 
-			if defaultJSON, ok := d.omittedDefaults[key]; ok {
+			defaultJSON, ignored := d.ignored[key]
+			if !ignored {
+				warnings[fmt.Sprintf("%s: ignoring unknown field %q", d.directory, key)] = true
+			} else if defaultJSON != "" {
 				var value bytes.Buffer
 				if json.Compact(&value, raw) != nil || value.String() != defaultJSON {
 					warnings[fmt.Sprintf("%s: XenForo release XML omits non-default field %q", filename, key)] = true
 				}
-			} else {
-				warnings[fmt.Sprintf("%s: ignoring unknown field %q", d.directory, key)] = true
 			}
 		}
 
