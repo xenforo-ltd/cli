@@ -197,7 +197,7 @@ var definitions = []definition{
 		directory: "phrases", container: "phrases", keys: []string{"title"}, suffix: ".txt",
 		element: element{
 			name: "phrase", content: field{source: "$text"}, cdata: true,
-			attributes: append(attributes("title version_id version_string"), field{name: "global_cache", source: "global_cache", omit: emptyValue}),
+			attributes: append(attributes("title version_id version_string"), field{name: "global_cache", source: "global_cache", omit: emptyValue, optional: true}),
 		},
 	},
 	{
