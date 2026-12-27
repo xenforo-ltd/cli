@@ -14,9 +14,8 @@ import (
 	"strings"
 )
 
-// result describes a completed export. Warnings lists ignored unknown fields,
-// sorted and deduplicated by data type and field name; intentionally omitted
-// stock fields do not produce warnings.
+// result describes a completed export. Warnings lists unknown fields and
+// non-default values omitted from release XML, sorted and deduplicated.
 type result struct {
 	Warnings []string
 }

@@ -94,7 +94,7 @@ func ndjsonMetadata(data []byte) (map[string]record, error) {
 }
 
 // read loads and converts the metadata-listed files for d beneath root/_output.
-// It validates known fields, collects warnings for unknown fields, and returns
+// It validates known fields, collects warnings for omitted data, and returns
 // elements in the definition's sort order, using keys when no order is defined
 // and filenames to break ties.
 func (d definition) read(ctx context.Context, root *os.Root, warnings map[string]bool) ([]xmlElement, error) {
@@ -153,8 +153,17 @@ func (d definition) read(ctx context.Context, root *os.Root, warnings map[string
 			return nil, fmt.Errorf("reading %s: %w", filename, err)
 		}
 
-		for key := range r {
-			if !allowed[key] {
+		for key, raw := range r {
+			if allowed[key] {
+				continue
+			}
+
+			if defaultJSON, ok := d.omittedDefaults[key]; ok {
+				var value bytes.Buffer
+				if json.Compact(&value, raw) != nil || value.String() != defaultJSON {
+					warnings[fmt.Sprintf("%s: XenForo release XML omits non-default field %q", filename, key)] = true
+				}
+			} else {
 				warnings[fmt.Sprintf("%s: ignoring unknown field %q", d.directory, key)] = true
 			}
 		}

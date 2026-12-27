@@ -5,15 +5,16 @@ import "strings"
 // definition describes a development-output type, its record keys and sort order,
 // and its release XML format.
 type definition struct {
-	directory string
-	container string
-	keys      []string
-	separator string
-	order     []string
-	numeric   []string
-	suffix    string
-	ignored   []string
-	element   element
+	directory       string
+	container       string
+	keys            []string
+	separator       string
+	order           []string
+	numeric         []string
+	suffix          string
+	ignored         []string
+	omittedDefaults map[string]string
+	element         element
 }
 
 // element describes how a record supplies an XML element's attributes, content,
@@ -106,6 +107,7 @@ var definitions = []definition{
 	},
 	{
 		directory: "bb_codes", container: "bb_codes", keys: []string{"bb_code_id"},
+		omittedDefaults: map[string]string{"editor_display": `"inline"`, "structure_definition": "[]"},
 		element: element{
 			name: "bb_code", attributes: attributes("bb_code_id bb_code_mode has_option callback_class callback_method option_regex trim_lines_after plain_children disable_smilies disable_nl2br disable_autolink allow_empty allow_signature editor_icon_type editor_icon_value active"),
 			children: []element{
