@@ -96,6 +96,8 @@ that only used those signs in with its password.
 
 If a restore fails or you cancel it, the CLI removes the incomplete copy. Run
 the same command again to retry; an export that is already prepared is reused.
+If it warns that it couldn't remove the copy, run `xf compose down --volumes` in
+that directory and delete it before you retry.
 
 If the site keeps files in external storage, the backup is incomplete:
 attachments, avatars and other uploads are missing from the copy. The CLI warns

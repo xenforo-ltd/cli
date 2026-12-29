@@ -11,7 +11,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +50,16 @@ func restoreCloud(ctx context.Context, opts *InitOptions) (err error) {
 	if err := setup.CheckPrerequisites(ctx); err != nil {
 		return err
 	}
+	// Held until any cleanup has finished, because cleanup removes the project.
+	release, err := environment.ReserveProject(ctx, opts.InstanceName)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := release(); err != nil {
+			ui.PrintWarning(err.Error())
+		}
+	}()
 	if exists, err := environment.ProjectExists(ctx, opts.InstanceName); err != nil {
 		return err
 	} else if exists {
@@ -318,10 +327,14 @@ func restoreProducts(ctx context.Context, client *customerapi.Client, opts *Init
 		if err != nil {
 			return err
 		}
-		// A Cloud-only patch has no public download. Use the release it patches.
-		if !slices.ContainsFunc(listed.Versions, func(v customerapi.Version) bool { return v.VersionID == overrides[product] }) {
-			delete(overrides, product)
+		if version := publicAddOn(listed.Versions, overrides[product]); version > 0 {
+			overrides[product] = version
+			continue
 		}
+		// A disabled add-on may have been left behind by the site's upgrades.
+		addOn := downloads.AddOnIDs[product]
+		ui.PrintWarning(fmt.Sprintf("The backup's %s release isn't available, so the copy has newer files. Run xf xf-addon:upgrade %s in the copy before using it.", addOn, addOn))
+		delete(overrides, product)
 	}
 	if len(products) > 0 {
 		opts.Products = products
@@ -335,6 +348,19 @@ func restoreProducts(ctx context.Context, client *customerapi.Client, opts *Init
 		}
 	}
 	return xf.WriteMetadata(opts.TargetPath, &xf.Metadata{CloudID: opts.CloudID, InstanceName: opts.InstanceName, InstalledProducts: append([]string{"xenforo"}, products...), InstalledVersionID: opts.VersionID, InstalledVersion: opts.versionString})
+}
+
+// publicAddOn returns the download that matches an installed add-on, or 0. A
+// Cloud-only patch has no public download, so it uses the newest public version
+// of the release it patches. The last digit of a version ID is the patch.
+func publicAddOn(listed []customerapi.Version, installed int) int {
+	best := 0
+	for _, v := range listed {
+		if v.VersionID/10 == installed/10 && v.VersionID <= installed {
+			best = max(best, v.VersionID)
+		}
+	}
+	return best
 }
 
 // Use the dump's exact installed add-on IDs. A newer beta can then be tested

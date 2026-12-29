@@ -135,6 +135,8 @@ echo "$*" >> "` + filepath.Join(dir, "docker.log") + `"
 case "$*" in
 "info"|"compose version"|ps*|"volume ls"*) exit 0;;
 "info --format"*) echo OrbStack;;
+"network create"*) [ ! -f "` + filepath.Join(dir, "reserved") + `" ] || { echo "network already exists" >&2; exit 1; };;
+"network rm"*) exit 0;;
 *" up -d "*|*"healthcheck.sh"*|*"SHOW TABLES"*) exit 0;;
 *"SELECT addon_id"*) printf 'XF\t2031571\nXFMG\t902031571\n';;
 *"mysql mariadb"*) [ "$(/bin/cat)" = "data" ] || exit 8;;
@@ -190,6 +192,22 @@ esac
 	}
 	unauthorised.Store(false)
 
+	// Two restores can share a name if their directories do. The second must
+	// not touch the first one's project.
+	reserved := filepath.Join(dir, "reserved")
+	if err := os.WriteFile(reserved, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore(); err == nil || !strings.Contains(err.Error(), "another restore") {
+		t.Fatalf("concurrent restore: %v", err)
+	}
+	if log, err := os.ReadFile(filepath.Join(dir, "docker.log")); err != nil || !strings.HasSuffix(string(log), "network create xf-restore-copy\n") {
+		t.Fatalf("concurrent restore changed the other project: %v\n%s", err, log)
+	}
+	if err := os.Remove(reserved); err != nil {
+		t.Fatal(err)
+	}
+
 	// A failed restore removes its private data, so the same command works again.
 	broken := filepath.Join(dir, "broken")
 	if err := os.WriteFile(broken, nil, 0600); err != nil {
@@ -218,6 +236,9 @@ esac
 	log, err = os.ReadFile(filepath.Join(dir, "docker.log"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "network rm xf-restore-copy") {
+		t.Fatalf("restore kept its name reserved:\n%s", log)
 	}
 	// Backups have no compiled templates, so pages are blank until they are rebuilt.
 	calls := string(log)

@@ -37,6 +37,7 @@ func TestInstallationSources(t *testing.T) {
 		{"licenses stay available when Cloud fails", fakeSources{license, nil, outage}, []string{"ABC"}, nil},
 		{"Cloud failure is reported when it hides every source", fakeSources{nil, nil, outage}, nil, outage},
 		{"nothing to install", fakeSources{}, nil, clierror.ErrNotFound},
+		{"Cloud subscription that isn't ready", fakeSources{nil, []customerapi.CloudSubscription{{ID: 42, CanActivate: true}}, nil}, nil, clierror.ErrForbidden},
 		{"licenses without downloads", fakeSources{[]customerapi.License{{LicenseKey: "OLD"}}, nil, nil}, nil, clierror.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

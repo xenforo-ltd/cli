@@ -211,6 +211,7 @@ func installationSources(ctx context.Context, client sourceClient) ([]huh.Option
 	}
 
 	sources := downloadableLicenseOptions(licenses)
+	cloudUnavailable := false
 
 	if client.HasCloudScope() {
 		subs, err := client.CloudSubscriptions(ctx)
@@ -230,8 +231,14 @@ func installationSources(ctx context.Context, client sourceClient) ([]huh.Option
 		for _, sub := range subs {
 			if sub.CanDownload {
 				sources = append(sources, huh.NewOption("Cloud · "+sub.Name, customerapi.CloudSource(sub.ID)))
+			} else {
+				cloudUnavailable = true
 			}
 		}
+	}
+
+	if len(sources) == 0 && cloudUnavailable {
+		return nil, clierror.MarkAs(clierror.ErrForbidden, "none of your licenses or Cloud subscriptions can be installed yet, run xf cloud list to see why")
 	}
 
 	if len(sources) == 0 && len(licenses) == 0 {

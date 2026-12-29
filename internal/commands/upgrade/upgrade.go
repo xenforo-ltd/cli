@@ -311,10 +311,10 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 		}
 
 		if err := runner.ExecOrRun(ctx, "xf", nil, os.Stdin, os.Stdout, os.Stderr, "php", "cmd.php", "xf:upgrade"); err != nil {
-			return reportUpgradeFailure(ctx, err)
+			return reportUpgradeFailure(ctx, err, opts.TargetPath)
 		}
 
-		if err := upgradeAddOns(ctx, runner, addOns); err != nil {
+		if err := upgradeAddOns(ctx, runner, addOns, opts.TargetPath); err != nil {
 			return err
 		}
 	}
@@ -346,7 +346,7 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 // upgradeAddOns applies the database changes for add-ons whose files were
 // updated. XenForo skips any that are disabled or not installed. A failure
 // doesn't stop the rest, and the first one is returned.
-func upgradeAddOns(ctx context.Context, runner *environment.Runner, addOns []string) error {
+func upgradeAddOns(ctx context.Context, runner *environment.Runner, addOns []string, targetPath string) error {
 	var failure error
 
 	for _, id := range addOns {
@@ -362,7 +362,7 @@ func upgradeAddOns(ctx context.Context, runner *environment.Runner, addOns []str
 		}
 
 		ui.PrintError("Could not upgrade " + id)
-		ui.PrintHint("Resolve the problem above and run " + ui.Command.Render("xf xf-addon:upgrade "+id) + " to finish")
+		ui.PrintHint("Resolve the problem above, then finish with " + ui.Command.Render("cd "+ui.ShortHome(targetPath)) + " && " + ui.Command.Render("xf xf-addon:upgrade "+id))
 
 		if failure == nil {
 			failure = clierror.Passthrough(err, "xf-addon:upgrade "+id+" failed")
@@ -378,13 +378,13 @@ func upgradeAddOns(ctx context.Context, runner *environment.Runner, addOns []str
 //
 // A cancelled context is reported as the cancellation itself, before any
 // output: Ctrl-C during an upgrade is not a failure with a retry step.
-func reportUpgradeFailure(ctx context.Context, err error) error {
+func reportUpgradeFailure(ctx context.Context, err error, targetPath string) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
 
 	ui.PrintError("xf:upgrade failed")
-	ui.PrintHint("Start the environment with " + ui.Command.Render("xf up") + " and run " + ui.Command.Render("xf xf:upgrade") + " to finish")
+	ui.PrintHint("Start the environment with " + ui.Command.Render("xf up") + " in " + ui.Path.Render(ui.ShortHome(targetPath)) + " and run " + ui.Command.Render("xf xf:upgrade") + " to finish")
 
 	return clierror.Passthrough(err, "xf:upgrade failed")
 }

@@ -1,4 +1,4 @@
-package upgrade_test
+package upgrade
 
 import (
 	"archive/zip"
@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/xenforo-ltd/cli/internal/clierror"
-	"github.com/xenforo-ltd/cli/internal/commands/upgrade"
 	"github.com/xenforo-ltd/cli/internal/config"
 	"github.com/xenforo-ltd/cli/internal/xf"
 )
@@ -52,7 +51,7 @@ func TestUpgrade(t *testing.T) {
 			if scenario == "child-failure" && (!strings.Contains(string(output), "xf up") || !strings.Contains(string(output), "xf xf:upgrade")) {
 				t.Fatalf("missing remediation: %s", output)
 			}
-			if scenario == "add-on-failure" && (!strings.Contains(string(output), "xf xf-addon:upgrade XFMG") || strings.Contains(string(output), "upgrade complete")) {
+			if scenario == "add-on-failure" && (!strings.Contains(string(output), "installation && xf xf-addon:upgrade XFMG") || strings.Contains(string(output), "upgrade complete")) {
 				t.Fatalf("missing add-on remediation: %s", output)
 			}
 		})
@@ -166,7 +165,7 @@ func runScenario(t *testing.T, scenario string) {
 	calls := filepath.Join(dir, "calls.log")
 	if addOns {
 		// A large forum's migration can outlast any limit on the downloads.
-		upgrade.SetDownloadTimeout(t, time.Second)
+		downloadTimeout = time.Second
 		result := "exit 0"
 		if scenario == "add-on-failure" {
 			result = "exit 42"
@@ -186,7 +185,7 @@ esac
 		}
 		t.Setenv("PATH", bin)
 	}
-	err = upgrade.Run(t.Context(), &upgrade.UpgradeOptions{TargetPath: installation, TargetVersionID: target, SkipUpgrade: scenario != "child-failure" && !addOns})
+	err = Run(t.Context(), &UpgradeOptions{TargetPath: installation, TargetVersionID: target, SkipUpgrade: scenario != "child-failure" && !addOns})
 	if addOns {
 		code, failed := clierror.ExitCode(err)
 		if scenario == "add-ons" && err != nil || scenario == "add-on-failure" && (!failed || code != 42) {

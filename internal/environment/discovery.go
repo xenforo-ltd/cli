@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // IsOrbStack reports whether the Docker engine is OrbStack, which exposes
@@ -88,6 +89,33 @@ func ProjectExists(ctx context.Context, instance string) (bool, error) {
 	}
 
 	return false, nil
+}
+
+// ReserveProject claims an instance name while its project is being created, so
+// that a concurrent command can't adopt or remove the same project. Docker
+// refuses a second network with the same name, which makes the claim atomic.
+// Check ProjectExists after reserving, and call release when finished.
+func ReserveProject(ctx context.Context, instance string) (release func() error, err error) {
+	name := "xf-restore-" + instance
+	if out, err := exec.CommandContext(ctx, "docker", "network", "create", name).CombinedOutput(); err != nil {
+		if strings.Contains(string(out), "already exists") {
+			return nil, fmt.Errorf("another restore is using the instance name %q, choose another with --instance (if none is running, run docker network rm %s)", instance, name)
+		}
+
+		return nil, contextError(ctx, fmt.Errorf("failed to reserve instance name %q: %s: %w", instance, strings.TrimSpace(string(out)), err))
+	}
+
+	return func() error {
+		// The command's own context may already have been cancelled.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+
+		if out, err := exec.CommandContext(ctx, "docker", "network", "rm", name).CombinedOutput(); err != nil {
+			return fmt.Errorf("failed to remove the Docker network %s: %s: %w", name, strings.TrimSpace(string(out)), err)
+		}
+
+		return nil
+	}, nil
 }
 
 // CheckDockerRunning returns an error if docker info fails.

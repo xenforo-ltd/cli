@@ -3,6 +3,8 @@ package initialize
 import (
 	"reflect"
 	"testing"
+
+	"github.com/xenforo-ltd/cli/internal/customerapi"
 )
 
 func TestSnapshotProducts(t *testing.T) {
@@ -29,5 +31,26 @@ func TestSnapshotProducts(t *testing.T) {
 	}
 	if _, _, err := snapshotProducts("XF\t2031570", 2031571); err == nil {
 		t.Fatal("accepted a backup that still needs a patch upgrade")
+	}
+}
+
+// Files newer than the database need an upgrade, which a restore never runs.
+func TestPublicAddOnStaysOnTheInstalledRelease(t *testing.T) {
+	listed := []customerapi.Version{{VersionID: 902031570}, {VersionID: 902031472}, {VersionID: 902031470}, {VersionID: 902031471}}
+
+	for _, tc := range []struct {
+		name            string
+		installed, want int
+	}{
+		{"published version", 902031470, 902031470},
+		{"Cloud-only patch", 902031571, 902031570},
+		{"newest public patch it includes", 902031473, 902031472},
+		{"release that isn't listed", 902031371, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := publicAddOn(listed, tc.installed); got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
 	}
 }
