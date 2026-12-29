@@ -1,6 +1,10 @@
 package selfupdate
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestDetectPackageManager(t *testing.T) {
 	tests := []struct {
@@ -65,6 +69,50 @@ func TestDetectPackageManager(t *testing.T) {
 
 			if got.name != tt.wantName || got.upgradeCmd != tt.wantCmd {
 				t.Fatalf("detectPackageManager(%q) = %+v, want name %q and command %q", tt.path, got, tt.wantName, tt.wantCmd)
+			}
+		})
+	}
+}
+
+// WinGet uses the path given to --location as is, so only its index file shows
+// that it owns the binary.
+func TestDetectPackageManagerWinGetLocation(t *testing.T) {
+	const index = "XenForo.CLI_Microsoft.Winget.Source_8wekyb3d8bbwe.db"
+
+	tests := []struct {
+		name    string
+		file    string
+		managed bool
+	}{
+		{name: "index in the install location", file: index, managed: true},
+		{name: "index in different case", file: "xenforo.cli_source.DB", managed: true},
+		{name: "no index", file: "README.md"},
+		{name: "index of another package", file: "Other.Tool_source.db"},
+		{name: "another file named like the package", file: "XenForo.CLI_notes.txt"},
+		{name: "index above the install location", file: filepath.Join("..", index)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			location := filepath.Join(t.TempDir(), "xf")
+			binDir := filepath.Join(location, "xf_windows_amd64", "bin")
+
+			if err := os.MkdirAll(binDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.WriteFile(filepath.Join(location, tt.file), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			got, ok := detectPackageManager(filepath.Join(binDir, "xf.exe"))
+
+			if ok != tt.managed {
+				t.Fatalf("managed = %v, want %v", ok, tt.managed)
+			}
+
+			if ok && got != winGet {
+				t.Fatalf("detectPackageManager() = %+v, want %+v", got, winGet)
 			}
 		})
 	}
