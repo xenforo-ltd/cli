@@ -59,7 +59,9 @@ Git repository creates a Git worktree. For Jujutsu, <branch> names the workspace
 
 Worktrees are created alongside the source checkout, in a folder named after the
 last segment of the branch name: in ~/Sites/main, dev/24x/feature becomes
-~/Sites/main.worktrees/feature. A number is appended when that name is taken.
+~/Sites/main.worktrees/feature. The name is lowercased, characters other than
+letters and digits become dashes, and long names are shortened, so dev/Fix_Login
+becomes fix-login. A number is appended when that name is taken.
 
 'xf worktree create <branch>' creates the worktree and then initialises the
 environment: Docker configuration, containers, Composer dependencies and the
