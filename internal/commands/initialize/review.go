@@ -149,7 +149,7 @@ func runInteractiveReview(ctx context.Context, client *customerapi.Client, opts 
 
 		options := []huh.Option[string]{
 			huh.NewOption("Continue", "continue"),
-			huh.NewOption("Edit products and version or change license", "core"),
+			huh.NewOption("Edit installation source, products and version", "core"),
 			huh.NewOption("Edit admin/site settings", "admin-site"),
 			huh.NewOption("Edit add-on version overrides", "addon-overrides"),
 			huh.NewOption("Edit environment values", "env"),
@@ -264,9 +264,9 @@ func printReviewSummary(ctx context.Context, client *customerapi.Client, opts *I
 	}
 }
 
-// editCoreSetup prompts for the license, products and core version.
+// editCoreSetup prompts for the installation source, products and core version.
 func editCoreSetup(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
-	if err := editLicense(ctx, client, opts); err != nil {
+	if err := selectSource(ctx, client, opts); err != nil {
 		return err
 	}
 
@@ -303,32 +303,6 @@ func editAdminSite(opts *InitOptions) error {
 	if err := form.Run(); err != nil {
 		return clierror.Prompt(err, "admin/site edit")
 	}
-
-	return nil
-}
-
-// editLicense selects a downloadable license and clears cached license data.
-func editLicense(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
-	if opts.CloudID > 0 {
-		return nil
-	}
-	licenses, err := client.GetLicenses(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to fetch licenses: %w", err)
-	}
-
-	options := downloadableLicenseOptions(licenses)
-
-	if len(options) == 0 {
-		return fmt.Errorf("no licenses with download access found: %w", clierror.ErrForbidden)
-	}
-
-	if err := huh.NewSelect[string]().Title("Select a license").Options(options...).Value(&opts.LicenseKey).Run(); err != nil {
-		return clierror.Prompt(err, "license selection")
-	}
-
-	opts.coreVersions = nil
-	opts.productTitleMap = nil
 
 	return nil
 }

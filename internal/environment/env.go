@@ -195,6 +195,24 @@ func GenerateInstanceName(dirName string) string {
 	return name
 }
 
+// CloudCopyContext selects the private network rules for a restored Cloud copy.
+const CloudCopyContext = "cloud-local"
+
+// IsCloudCopy reports whether xfDir holds a restored Cloud copy, whose live data
+// must stay behind the private network rules in its .env file.
+func IsCloudCopy(xfDir string) (bool, error) {
+	env, err := ReadEnvFile(filepath.Join(xfDir, ".env"))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+
+		return false, err
+	}
+
+	return slices.Contains(strings.Split(env["XF_CONTEXTS"], ":"), CloudCopyContext), nil
+}
+
 // ReadInstanceName returns the XF_INSTANCE value from the .env file in xfDir.
 // It returns "" if the file or value is missing.
 func ReadInstanceName(xfDir string) (string, error) {

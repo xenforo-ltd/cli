@@ -32,7 +32,7 @@ func TestUpgrade(t *testing.T) {
 		return
 	}
 
-	for _, scenario := range []string{"success", "cloud", "same", "older", "download", "extract", "metadata", "child-failure", "add-ons", "add-on-failure"} {
+	for _, scenario := range []string{"success", "cloud", "same", "older", "download", "extract", "metadata", "child-failure", "skip-upgrade", "add-ons", "add-on-failure"} {
 		t.Run(scenario, func(t *testing.T) {
 			if (scenario == "child-failure" || strings.HasPrefix(scenario, "add-on")) && runtime.GOOS == "windows" {
 				t.Skip("tool fixture requires a POSIX shell")
@@ -48,10 +48,15 @@ func TestUpgrade(t *testing.T) {
 			if err != nil {
 				t.Fatalf("isolated test: %v\n%s", err, output)
 			}
-			if scenario == "child-failure" && (!strings.Contains(string(output), "xf up") || !strings.Contains(string(output), "xf xf:upgrade")) {
+			if scenario == "child-failure" && !strings.Contains(string(output), "xf up") {
 				t.Fatalf("missing remediation: %s", output)
 			}
-			if scenario == "add-on-failure" && (!strings.Contains(string(output), "installation && xf xf-addon:upgrade XFMG") || strings.Contains(string(output), "upgrade complete")) {
+			// Add-ons still need upgrading too. One that XenForo can't upgrade,
+			// such as one that is already current, must not stop the others.
+			if (scenario == "child-failure" || scenario == "skip-upgrade") && !strings.Contains(string(output), "installation && xf xf:upgrade && xf xf-addon:upgrade XFMG --skip-unavailable && xf xf-addon:upgrade XFRM --skip-unavailable") {
+				t.Fatalf("missing upgrade commands: %s", output)
+			}
+			if scenario == "add-on-failure" && (!strings.Contains(string(output), "installation && xf xf-addon:upgrade XFMG --skip-unavailable") || strings.Contains(string(output), "upgrade complete")) {
 				t.Fatalf("missing add-on remediation: %s", output)
 			}
 		})
@@ -137,7 +142,7 @@ func runScenario(t *testing.T, scenario string) {
 		t.Fatal(err)
 	}
 	addOns := strings.HasPrefix(scenario, "add-on")
-	if addOns {
+	if addOns || scenario == "child-failure" || scenario == "skip-upgrade" {
 		meta.InstalledProducts = []string{"xenforo", "xfmg", "xfresource"}
 		if err := xf.WriteMetadata(installation, meta); err != nil {
 			t.Fatal(err)
@@ -197,7 +202,7 @@ esac
 		return
 	}
 	switch scenario {
-	case "success", "cloud", "child-failure":
+	case "success", "cloud", "skip-upgrade", "child-failure":
 		if scenario != "child-failure" && err != nil {
 			t.Fatal(err)
 		}

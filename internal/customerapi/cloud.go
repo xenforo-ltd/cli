@@ -2,8 +2,11 @@ package customerapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -31,18 +34,21 @@ func (c *Client) CloudSubscriptions(ctx context.Context) ([]CloudSubscription, e
 	return result.Subscriptions, nil
 }
 
-// HasCloudScope avoids requesting Cloud data on ordinary license-only logins.
-func (c *Client) HasCloudScope() bool {
+// AvailableCloudSubscriptions returns none, without an error, if the login only
+// covers licenses. An external token's access is unknown until it is used.
+func (c *Client) AvailableCloudSubscriptions(ctx context.Context) ([]CloudSubscription, error) {
 	t, err := c.store.LoadToken()
 	if err != nil {
-		return false
+		return nil, fmt.Errorf("failed to load authentication token from store: %w", err)
 	}
-	for _, scope := range strings.Fields(t.Scope) {
-		if scope == "cloud:development" {
-			return true
-		}
+	if !t.External && !slices.Contains(strings.Fields(t.Scope), "cloud:development") {
+		return nil, nil
 	}
-	return false
+	subs, err := c.CloudSubscriptions(ctx)
+	if refused, ok := errors.AsType[*responseError](err); ok && t.External && refused.status == http.StatusForbidden {
+		return nil, nil
+	}
+	return subs, err
 }
 
 // CloudSource is the internal cache namespace for a subscription.

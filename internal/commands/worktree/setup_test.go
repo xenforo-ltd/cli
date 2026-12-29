@@ -70,3 +70,33 @@ exit 0
 		}
 	}
 }
+
+func TestCreateRefusesToCloneRestoredCloudCopy(t *testing.T) {
+	repo := gitFixture(t)
+	for name, content := range map[string]string{
+		".env":                           "XF_CONTEXTS=caddy:mysql:cloud-local\n",
+		"compose.yaml":                   "services: {}\n",
+		"internal_data/install-lock.php": "<?php\n",
+	} {
+		path := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err := capture(t, func() error {
+		return worktree.CreateWorktree(t.Context(), []string{"feature"}, worktree.CreateOptions{})
+	})
+	if err == nil || !strings.Contains(err.Error(), "restored Cloud copy") || !strings.Contains(err.Error(), "--fresh") {
+		t.Fatalf("clone of a restored copy: %v", err)
+	}
+	if _, err := os.Stat(repo + ".worktrees"); !os.IsNotExist(err) {
+		t.Errorf("refused clone left a worktree: %v", err)
+	}
+	if entries := list(t); len(entries) != 0 {
+		t.Errorf("refused clone was registered: %+v", entries)
+	}
+}

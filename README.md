@@ -86,6 +86,10 @@ existing accounts and disables live payments, webhooks, cron, third-party
 add-ons and Enhanced Search. The application and database run on internal
 Docker networks.
 
+Start the copy again with `xf up`. `xf init` refuses to run in it, because
+setting up Docker again would remove that protection. `xf worktree create` can't
+clone it for the same reason.
+
 Email is never delivered. Mailpit captures it, including login codes and
 password resets, at the address shown when the restore finishes. If you don't
 use OrbStack, that port changes after a restart; run `xf ps` to find it.

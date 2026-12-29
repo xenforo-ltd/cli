@@ -311,7 +311,7 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 		}
 
 		if err := runner.ExecOrRun(ctx, "xf", nil, os.Stdin, os.Stdout, os.Stderr, "php", "cmd.php", "xf:upgrade"); err != nil {
-			return reportUpgradeFailure(ctx, err, opts.TargetPath)
+			return reportUpgradeFailure(ctx, err, opts.TargetPath, addOns)
 		}
 
 		if err := upgradeAddOns(ctx, runner, addOns, opts.TargetPath); err != nil {
@@ -332,15 +332,26 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 
 	if opts.SkipUpgrade {
 		ui.Println()
-		hint := "Complete the upgrade: " + ui.Command.Render("cd "+ui.ShortHome(opts.TargetPath)) + " && " + ui.Command.Render("xf xf:upgrade")
-		for _, id := range addOns {
-			hint += " && " + ui.Command.Render("xf xf-addon:upgrade "+id)
-		}
-
-		ui.PrintHint(hint)
+		ui.PrintHint("Complete the upgrade: " + upgradeCommands(opts.TargetPath, true, addOns...))
 	}
 
 	return nil
+}
+
+// upgradeCommands returns the commands that finish an upgrade by hand. XenForo
+// treats an add-on that is already current as an error unless told to skip it,
+// which would stop the add-ons after it.
+func upgradeCommands(targetPath string, core bool, addOns ...string) string {
+	commands := []string{ui.Command.Render("cd " + ui.ShortHome(targetPath))}
+	if core {
+		commands = append(commands, ui.Command.Render("xf xf:upgrade"))
+	}
+
+	for _, id := range addOns {
+		commands = append(commands, ui.Command.Render("xf xf-addon:upgrade "+id+" --skip-unavailable"))
+	}
+
+	return strings.Join(commands, " && ")
 }
 
 // upgradeAddOns applies the database changes for add-ons whose files were
@@ -362,7 +373,7 @@ func upgradeAddOns(ctx context.Context, runner *environment.Runner, addOns []str
 		}
 
 		ui.PrintError("Could not upgrade " + id)
-		ui.PrintHint("Resolve the problem above, then finish with " + ui.Command.Render("cd "+ui.ShortHome(targetPath)) + " && " + ui.Command.Render("xf xf-addon:upgrade "+id))
+		ui.PrintHint("Resolve the problem above, then finish with " + upgradeCommands(targetPath, false, id))
 
 		if failure == nil {
 			failure = clierror.Passthrough(err, "xf-addon:upgrade "+id+" failed")
@@ -378,13 +389,13 @@ func upgradeAddOns(ctx context.Context, runner *environment.Runner, addOns []str
 //
 // A cancelled context is reported as the cancellation itself, before any
 // output: Ctrl-C during an upgrade is not a failure with a retry step.
-func reportUpgradeFailure(ctx context.Context, err error, targetPath string) error {
+func reportUpgradeFailure(ctx context.Context, err error, targetPath string, addOns []string) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
 
 	ui.PrintError("xf:upgrade failed")
-	ui.PrintHint("Start the environment with " + ui.Command.Render("xf up") + " in " + ui.Path.Render(ui.ShortHome(targetPath)) + " and run " + ui.Command.Render("xf xf:upgrade") + " to finish")
+	ui.PrintHint("Start the environment with " + ui.Command.Render("xf up") + " in " + ui.Path.Render(ui.ShortHome(targetPath)) + " if it isn't running, then finish with " + upgradeCommands(targetPath, true, addOns...))
 
 	return clierror.Passthrough(err, "xf:upgrade failed")
 }

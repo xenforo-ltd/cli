@@ -3,6 +3,7 @@ package initialize
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/xenforo-ltd/cli/internal/clierror"
@@ -18,8 +19,7 @@ type fakeSources struct {
 func (f fakeSources) GetLicenses(context.Context) ([]customerapi.License, error) {
 	return f.licenses, nil
 }
-func (f fakeSources) HasCloudScope() bool { return true }
-func (f fakeSources) CloudSubscriptions(context.Context) ([]customerapi.CloudSubscription, error) {
+func (f fakeSources) AvailableCloudSubscriptions(context.Context) ([]customerapi.CloudSubscription, error) {
 	return f.subs, f.cloudErr
 }
 
@@ -63,5 +63,38 @@ func TestInstallationSourcesStopsWhenCancelled(t *testing.T) {
 	api := fakeSources{licenses: []customerapi.License{{LicenseKey: "ABC", CanDownload: true}}, cloudErr: context.Canceled}
 	if _, err := installationSources(ctx, api); !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSetSource(t *testing.T) {
+	overrides := map[string]int{"xfmg": 902031570}
+	for _, tc := range []struct {
+		name, from, to string
+		cloudID        int
+		overrides      map[string]int
+	}{
+		{"license to Cloud", "ABC", "cloud-41", 41, map[string]int{}},
+		{"Cloud to license", "cloud-41", "ABC", 0, map[string]int{}},
+		{"Cloud to Cloud", "cloud-41", "cloud-42", 42, map[string]int{}},
+		{"unchanged", "cloud-41", "cloud-41", 41, overrides},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := &InitOptions{
+				LicenseKey: tc.from, CloudID: customerapi.CloudID(tc.from),
+				coreVersions:     []customerapi.Version{{VersionID: 2031570}},
+				productTitleMap:  map[string]string{"xfmg": "Media Gallery"},
+				productOverrides: maps.Clone(overrides),
+			}
+			opts.setSource(tc.to)
+			if opts.LicenseKey != tc.to || opts.CloudID != tc.cloudID {
+				t.Fatalf("source %q, Cloud ID %d", opts.LicenseKey, opts.CloudID)
+			}
+			if opts.productOverrides == nil || !maps.Equal(opts.productOverrides, tc.overrides) {
+				t.Fatalf("overrides = %#v", opts.productOverrides)
+			}
+			if changed := tc.from != tc.to; changed != (len(opts.coreVersions) == 0) || changed != (len(opts.productTitleMap) == 0) {
+				t.Fatalf("cached choices: %v %v", opts.coreVersions, opts.productTitleMap)
+			}
+		})
 	}
 }

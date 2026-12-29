@@ -126,7 +126,7 @@ func restoreCloud(ctx context.Context, opts *InitOptions) (err error) {
 	opts.Products = []string{"xenforo"}
 	opts.AdminEmail = "admin@example.invalid"
 	opts.SkipUp = true
-	opts.Contexts = []string{"caddy", "mysql", "development", "mailpit", "cloud-local"}
+	opts.Contexts = []string{"caddy", "mysql", "development", "mailpit", environment.CloudCopyContext}
 	opts.envResolved = map[string]string{"XF_DB_PASSWORD": rand.Text(), "XF_DEVELOPMENT": "0", "XF_DEBUG": "0", "XF_LOCAL_PORT": strconv.Itoa(port)}
 	if os.Getuid() > 0 {
 		opts.envResolved["XF_LOCAL_USER"] = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())

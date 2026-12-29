@@ -32,10 +32,29 @@ type Options struct {
 	SkipInstall     bool
 }
 
+// RefuseCloudCopy returns an error if path holds a restored Cloud copy. Setting
+// up Docker again would expose its live data to the network.
+func RefuseCloudCopy(path string) error {
+	restored, err := environment.IsCloudCopy(path)
+	if err != nil {
+		return err
+	}
+
+	if restored {
+		return fmt.Errorf("%s is a restored Cloud copy with its own private Docker setup, which xf init would replace. Run xf up there to start it, or xf update to refresh its Docker files", path)
+	}
+
+	return nil
+}
+
 // Existing configures Docker for an existing XenForo installation and optionally
 // starts containers and installs dependencies or XenForo. It updates opts with
-// the selected instance name and site title.
+// the selected instance name and site title. Restored Cloud copies are refused.
 func Existing(ctx context.Context, opts *Options) error {
+	if err := RefuseCloudCopy(opts.TargetPath); err != nil {
+		return err
+	}
+
 	ui.Println(ui.Header.Render("Initializing Docker environment"))
 	ui.Println()
 	if err := CheckPrerequisites(ctx); err != nil {

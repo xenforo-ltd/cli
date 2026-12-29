@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
+	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -271,10 +273,48 @@ esac
 	if port, convErr := strconv.Atoi(env["XF_LOCAL_PORT"]); err != nil || convErr != nil || port < 1024 {
 		t.Fatalf("port %q: %v %v", env["XF_LOCAL_PORT"], err, convErr)
 	}
+	// Setting up Docker again would put the live data on the network.
+	private := snapshotFiles(t, target)
+	for _, opts := range []initialize.InitOptions{
+		{},
+		{ExistingOnly: true, StartContainers: true},
+		{Contexts: []string{"caddy", "mysql"}},
+		{EnvFlags: []string{"XF_DEBUG=1"}},
+		{CloudID: 41},
+	} {
+		opts.TargetPath = target
+		if err := initialize.Run(t.Context(), &opts); err == nil || !strings.Contains(err.Error(), "restored Cloud copy") || strings.Contains(err.Error(), "without --cloud") {
+			t.Fatalf("init in a restored copy with %+v: %v", opts, err)
+		}
+	}
+	if got := snapshotFiles(t, target); !maps.Equal(got, private) {
+		t.Fatal("init changed a restored copy")
+	}
+	if err := install("beta"); err == nil || !strings.Contains(err.Error(), "without --cloud") {
+		t.Fatalf("init in a clean Cloud installation: %v", err)
+	}
 	if err := restore(); err == nil || !strings.Contains(err.Error(), "choose a new directory") {
 		t.Fatalf("existing project: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(target, "data/avatars/avatar.jpg")); err != nil {
 		t.Fatalf("existing project damaged: %v", err)
 	}
+}
+
+// snapshotFiles returns the contents of every file below root.
+func snapshotFiles(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		files[path] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }

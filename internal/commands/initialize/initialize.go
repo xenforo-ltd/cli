@@ -102,6 +102,9 @@ func Run(ctx context.Context, opts *InitOptions) error {
 	}
 	if opts.CloudID > 0 {
 		if hasXenForo {
+			if err := setup.RefuseCloudCopy(opts.TargetPath); err != nil {
+				return err
+			}
 			return fmt.Errorf("%s already contains XenForo, choose a new directory or run xf init without --cloud to set up its Docker environment", opts.TargetPath)
 		}
 		opts.LicenseKey = customerapi.CloudSource(opts.CloudID)
@@ -198,8 +201,7 @@ func validateNonInteractiveFlags(opts *InitOptions) error {
 // sourceClient lists what the customer can install.
 type sourceClient interface {
 	GetLicenses(ctx context.Context) ([]customerapi.License, error)
-	HasCloudScope() bool
-	CloudSubscriptions(ctx context.Context) ([]customerapi.CloudSubscription, error)
+	AvailableCloudSubscriptions(ctx context.Context) ([]customerapi.CloudSubscription, error)
 }
 
 // installationSources lists downloadable licenses and Cloud subscriptions. A
@@ -213,27 +215,25 @@ func installationSources(ctx context.Context, client sourceClient) ([]huh.Option
 	sources := downloadableLicenseOptions(licenses)
 	cloudUnavailable := false
 
-	if client.HasCloudScope() {
-		subs, err := client.CloudSubscriptions(ctx)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+	subs, err := client.AvailableCloudSubscriptions(ctx)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+
+	if err != nil {
+		err = fmt.Errorf("failed to fetch Cloud subscriptions: %w", err)
+		if len(sources) == 0 {
+			return nil, err
 		}
 
-		if err != nil {
-			err = fmt.Errorf("failed to fetch Cloud subscriptions: %w", err)
-			if len(sources) == 0 {
-				return nil, err
-			}
+		ui.PrintWarning("Your Cloud subscriptions aren't listed: " + err.Error())
+	}
 
-			ui.PrintWarning("Your Cloud subscriptions aren't listed: " + err.Error())
-		}
-
-		for _, sub := range subs {
-			if sub.CanDownload {
-				sources = append(sources, huh.NewOption("Cloud · "+sub.Name, customerapi.CloudSource(sub.ID)))
-			} else {
-				cloudUnavailable = true
-			}
+	for _, sub := range subs {
+		if sub.CanDownload {
+			sources = append(sources, huh.NewOption("Cloud · "+sub.Name, customerapi.CloudSource(sub.ID)))
+		} else {
+			cloudUnavailable = true
 		}
 	}
 
@@ -252,23 +252,40 @@ func installationSources(ctx context.Context, client sourceClient) ([]huh.Option
 	return sources, nil
 }
 
-// selectLicense prompts for a license or Cloud subscription with download access.
-func selectLicense(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
+// selectSource prompts for a license or Cloud subscription with download
+// access, starting from the current selection.
+func selectSource(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
 	sources, err := installationSources(ctx, client)
 	if err != nil {
 		return err
 	}
 
+	source := opts.LicenseKey
 	if err := huh.NewSelect[string]().
 		Title("Select an installation source").
 		Options(sources...).
-		Value(&opts.LicenseKey).
+		Value(&source).
 		Run(); err != nil {
-		return clierror.Prompt(err, "license selection")
+		return clierror.Prompt(err, "installation source selection")
 	}
-	opts.CloudID = customerapi.CloudID(opts.LicenseKey)
+
+	opts.setSource(source)
 
 	return nil
+}
+
+// setSource installs from a license or Cloud subscription. Versions, titles and
+// version overrides belong to one source, so a different one discards them.
+func (opts *InitOptions) setSource(source string) {
+	if source == opts.LicenseKey {
+		return
+	}
+
+	opts.LicenseKey = source
+	opts.CloudID = customerapi.CloudID(source)
+	opts.coreVersions = nil
+	opts.productTitleMap = nil
+	opts.productOverrides = map[string]int{}
 }
 
 // promptAdminCredentials collects administrator credentials with sensible defaults.
@@ -322,7 +339,7 @@ func runInteractiveSetup(ctx context.Context, opts *InitOptions) error {
 	}
 
 	if opts.LicenseKey == "" {
-		if err := selectLicense(ctx, client, opts); err != nil {
+		if err := selectSource(ctx, client, opts); err != nil {
 			return err
 		}
 	}
