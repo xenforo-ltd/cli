@@ -58,6 +58,66 @@ xf init ./my-project
 By default, `xf init` starts the Docker environment, installs XenForo, and
 prints the site URL. Open that URL in your browser.
 
+### XenForo Cloud development
+
+Activate **Local development** for your subscription in the XenForo customer
+area. For a clean installation, sign in with Cloud access and use the ID
+shown by `xf cloud list`.
+
+```bash
+xf auth login --cloud
+xf cloud list
+xf init ./my-forum --cloud 12345
+```
+
+Choose the site's current release or a newer release available to your
+account, including betas. You can also select Media Gallery, Resource Manager
+and Enhanced Search. Downloads and upgrades require an active subscription
+and stop when the Cloud site is blocked for non-payment.
+
+To test an upgrade with your own data, authorise backup access separately.
+Use a new directory and a Docker project name you haven't used before.
+
+```bash
+xf auth login --cloud-backups
+xf init ./forum-copy --cloud 12345 --restore
+cd ./forum-copy
+xf upgrade
+```
+
+The CLI requests an export of the latest completed snapshot. It restores the
+database and available uploads using the site's current release. If the
+snapshot predates a site upgrade, wait for a matching backup. The restore uses
+existing accounts and disables live payments, webhooks, cron, third-party
+add-ons and Enhanced Search. The application and database run on internal
+Docker networks.
+
+Start the copy again with `xf up`. `xf init` refuses to run in it, because
+setting up Docker again would remove that protection. `xf worktree create` can't
+clone it for the same reason.
+
+Email is never delivered. Mailpit captures it, including login codes and
+password resets, at the address shown when the restore finishes. If you don't
+use OrbStack, that port changes after a restart; run `xf ps` to find it.
+
+Two-step verification still works with email, an authenticator app or backup
+codes. Other methods can't work in a local copy, so they are removed. An account
+that only used those signs in with its password.
+
+If a restore fails or you cancel it, the CLI removes the incomplete copy. Run
+the same command again to retry; an export that is already prepared is reused.
+If it warns that it couldn't remove the copy, run `xf compose down --volumes` in
+that directory and delete it before you retry.
+
+If the site keeps files in external storage, the backup is incomplete:
+attachments, avatars and other uploads are missing from the copy. The CLI warns
+you when this applies. Contact XenForo support if you need those files.
+
+`xf upgrade` also upgrades the databases of the official add-ons it updates.
+
+**The copy contains private, unredacted forum data.** Keep the project and
+Docker volumes private, and delete both when you no longer need them.
+
 ## CLI usage
 
 ### CLI configuration

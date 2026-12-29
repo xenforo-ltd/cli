@@ -105,9 +105,7 @@ type LicenseVersions struct {
 
 // GetLicenseDownloadables retrieves the downloadable products for a license.
 func (c *Client) GetLicenseDownloadables(ctx context.Context, licenseKey string) (*LicenseDownloadables, error) {
-	params := url.Values{}
-	params.Set("license_key", licenseKey)
-	path := "/api/customer-oauth2/license-downloadables?" + params.Encode()
+	path := downloadPath("downloadables", licenseKey, nil)
 
 	var result LicenseDownloadables
 	if err := c.getJSON(ctx, path, &result); err != nil {
@@ -120,9 +118,8 @@ func (c *Client) GetLicenseDownloadables(ctx context.Context, licenseKey string)
 // GetLicenseVersions retrieves the available versions for a product.
 func (c *Client) GetLicenseVersions(ctx context.Context, licenseKey string, downloadID string) (*LicenseVersions, error) {
 	params := url.Values{}
-	params.Set("license_key", licenseKey)
 	params.Set("download_id", downloadID)
-	path := "/api/customer-oauth2/license-versions?" + params.Encode()
+	path := downloadPath("versions", licenseKey, params)
 
 	var result LicenseVersions
 	if err := c.getJSON(ctx, path, &result); err != nil {
@@ -145,7 +142,7 @@ type downloadInfoResponse struct {
 
 // GetDownloadInfo retrieves download information for a specific version.
 func (c *Client) GetDownloadInfo(ctx context.Context, licenseKey string, downloadID string, versionID int) (*DownloadInfo, error) {
-	path := "/api/customer-oauth2/license-download-info?" + downloadParams(licenseKey, downloadID, versionID)
+	path := downloadPath("download-info", licenseKey, downloadParams(downloadID, versionID))
 
 	var result downloadInfoResponse
 	if err := c.getJSON(ctx, path, &result); err != nil {
@@ -157,17 +154,17 @@ func (c *Client) GetDownloadInfo(ctx context.Context, licenseKey string, downloa
 
 // GetDownloadURL returns the URL to download a specific version.
 func (c *Client) GetDownloadURL(licenseKey string, downloadID string, versionID int) string {
-	return c.baseURL + "/api/customer-oauth2/license-download?" + downloadParams(licenseKey, downloadID, versionID)
+	return c.baseURL + downloadPath("download", licenseKey, downloadParams(downloadID, versionID))
 }
 
-// downloadParams encodes the license, download, and version query parameters.
-func downloadParams(licenseKey, downloadID string, versionID int) string {
+// downloadParams encodes the download and version query parameters.
+func downloadParams(downloadID string, versionID int) url.Values {
 	params := url.Values{}
-	params.Set("license_key", licenseKey)
+
 	params.Set("download_id", downloadID)
 	params.Set("version_id", strconv.Itoa(versionID))
 
-	return params.Encode()
+	return params
 }
 
 // GetAccessToken retrieves the current access token.

@@ -49,7 +49,7 @@ func listDownloadables(ctx context.Context, client *customerapi.Client, licenseK
 	spinner.Stop()
 
 	if err != nil {
-		return fmt.Errorf("failed to fetch available downloads for license %s: %w", licenseKey, err)
+		return fmt.Errorf("failed to fetch available downloads for %s: %w", customerapi.SourceName(licenseKey), err)
 	}
 
 	if len(downloadables.Downloadables) == 0 {

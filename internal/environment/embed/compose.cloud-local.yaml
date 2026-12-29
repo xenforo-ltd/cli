@@ -1,0 +1,29 @@
+# Keep the restored application off the public network. Only Caddy and Mailpit need
+# host-facing interfaces, bound to loopback. Caddy's port stays the same across restarts.
+services:
+  xf:
+    user: "${XF_LOCAL_USER:-www-data}"
+  caddy:
+    ports:
+      - "127.0.0.1:${XF_LOCAL_PORT:-}:80"
+    labels:
+      - dev.orbstack.domains=${XF_INSTANCE:-}.xf.local
+    volumes:
+      - .:/var/www/html:ro
+    networks:
+      - local_web
+  # Mailpit shows every captured email, including login codes and password resets.
+  mailpit:
+    ports: !override
+      - "127.0.0.1::8025"
+    networks:
+      - local_web
+
+networks:
+  local_web:
+  mysql:
+    internal: true
+  caddy:
+    internal: true
+  mailpit:
+    internal: true

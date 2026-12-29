@@ -63,6 +63,14 @@ func LicenseLabel(lic customerapi.License) string {
 	return fmt.Sprintf("%s (%s)", lic.LicenseKey, strings.Join(parts, " - "))
 }
 
+// AddOnIDs maps official add-on products to their XenForo add-on IDs.
+var AddOnIDs = map[string]string{
+	"xfes":       "XFES",
+	"xfi":        "XFI",
+	"xfmg":       "XFMG",
+	"xfresource": "XFRM",
+}
+
 // ExtractCachedFiles extracts cached archives into targetPath, processing core
 // first and other products in unspecified order. It stops at the first error;
 // files extracted earlier are not rolled back.

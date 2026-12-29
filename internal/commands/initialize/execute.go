@@ -37,6 +37,9 @@ const downloadSpinnerStep = 100 * 1024
 // base steps cover target preparation, download, extraction, Docker setup,
 // environment configuration and JavaScript build.
 func plannedInitSteps(opts InitOptions) int {
+	if opts.Restore {
+		return 5
+	}
 	const base = 6
 
 	if opts.SkipUp {
@@ -131,6 +134,10 @@ func executeInit(ctx context.Context, opts *InitOptions) error {
 		InstalledVersionID: opts.VersionID,
 	}
 
+	if opts.CloudID > 0 {
+		meta.CloudID = opts.CloudID
+		meta.LicenseKey = ""
+	}
 	if err := xf.WriteMetadata(opts.TargetPath, meta); err != nil {
 		ui.PrintWarning("Could not write metadata")
 	}
@@ -147,6 +154,9 @@ func executeInit(ctx context.Context, opts *InitOptions) error {
 
 	ui.Println()
 
+	if opts.Restore {
+		return nil
+	}
 	if err := setup.RunJavaScript(ctx, &setup.Options{TargetPath: opts.TargetPath, SkipBuildJS: opts.SkipBuildJS}, step, totalSteps); err != nil {
 		return err
 	}
@@ -392,7 +402,7 @@ func downloadProducts(ctx context.Context, client *customerapi.Client, opts *Ini
 	})
 
 	if err != nil {
-		return nil, fmt.Errorf("failed to resolve product selections for license %s: %w", opts.LicenseKey, err)
+		return nil, fmt.Errorf("failed to resolve product selections for %s: %w", customerapi.SourceName(opts.LicenseKey), err)
 	}
 
 	for _, selection := range selections {

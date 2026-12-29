@@ -86,17 +86,17 @@ func InstallInvocation(user, email, title, siteURL, password string) ([]string, 
 func shellJoinArgs(args []string) string {
 	parts := make([]string, len(args))
 	for i, arg := range args {
-		parts[i] = shellQuote(arg)
+		parts[i] = ShellQuote(arg)
 	}
 
 	return strings.Join(parts, " ")
 }
 
-// shellQuote renders a string as a single-quoted POSIX shell word.
+// ShellQuote renders a string as a single-quoted POSIX shell word.
 //
 // Unconditional quoting protects even values that do not appear dangerous
 // from interpretation as shell syntax.
-func shellQuote(value string) string {
+func ShellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
 }
 

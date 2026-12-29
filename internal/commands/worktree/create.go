@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/xenforo-ltd/cli/internal/clierror"
+	"github.com/xenforo-ltd/cli/internal/environment"
 	"github.com/xenforo-ltd/cli/internal/setup"
 	"github.com/xenforo-ltd/cli/internal/ui"
 )
@@ -42,6 +43,17 @@ func CreateWorktree(ctx context.Context, args []string, opts CreateOptions) erro
 	source, err := managementSource(ctx, cwd)
 	if err != nil {
 		return err
+	}
+
+	if !opts.Fresh && !opts.NoUp && !opts.NoSetup {
+		restored, err := environment.IsCloudCopy(source)
+		if err != nil {
+			return err
+		}
+
+		if restored {
+			return fmt.Errorf("%s is a restored Cloud copy, and cloning it would expose its private data to the network. Use --fresh for a new installation", source)
+		}
 	}
 
 	reg, err := newRegistry()

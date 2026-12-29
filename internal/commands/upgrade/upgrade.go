@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -19,12 +20,16 @@ import (
 	"github.com/xenforo-ltd/cli/internal/customerapi"
 	"github.com/xenforo-ltd/cli/internal/downloads"
 	"github.com/xenforo-ltd/cli/internal/environment"
+	"github.com/xenforo-ltd/cli/internal/setup"
 	"github.com/xenforo-ltd/cli/internal/ui"
 	"github.com/xenforo-ltd/cli/internal/xf"
 )
 
 // progressUpdateStep is the byte interval between download progress updates.
 const progressUpdateStep = 100 * 1024
+
+// downloadTimeout limits fetching the upgrade files.
+var downloadTimeout = 30 * time.Minute
 
 // UpgradeOptions specifies upgrade parameters.
 type UpgradeOptions struct {
@@ -39,9 +44,6 @@ type UpgradeOptions struct {
 
 // Run detects the installation, resolves upgrade selections, and executes the upgrade.
 func Run(ctx context.Context, opts *UpgradeOptions) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
-	defer cancel()
-
 	absPath, err := filepath.Abs(opts.TargetPath)
 	if err != nil {
 		return fmt.Errorf("invalid target path: %w", err)
@@ -69,7 +71,10 @@ func Run(ctx context.Context, opts *UpgradeOptions) error {
 	}
 
 	if meta != nil {
-		if opts.LicenseKey == "" {
+		if opts.LicenseKey == "" && meta.CloudID > 0 {
+			opts.LicenseKey = customerapi.CloudSource(meta.CloudID)
+			pairs = append(pairs, ui.KV("Cloud subscription", fmt.Sprint(meta.CloudID)))
+		} else if opts.LicenseKey == "" {
 			opts.LicenseKey = meta.LicenseKey
 			pairs = append(pairs, ui.KV("License key", opts.LicenseKey+ui.Dim.Render(" (from metadata)")))
 		}
@@ -188,7 +193,7 @@ func selectLicense(ctx context.Context, client *customerapi.Client, opts *Upgrad
 func selectTargetVersion(ctx context.Context, client *customerapi.Client, opts *UpgradeOptions) error {
 	versions, err := client.GetLicenseVersions(ctx, opts.LicenseKey, "xenforo")
 	if err != nil {
-		return fmt.Errorf("failed to fetch XenForo versions for license %s: %w", opts.LicenseKey, err)
+		return fmt.Errorf("failed to fetch XenForo versions for %s: %w", customerapi.SourceName(opts.LicenseKey), err)
 	}
 
 	if len(versions.Versions) == 0 {
@@ -202,6 +207,8 @@ func selectTargetVersion(ctx context.Context, client *customerapi.Client, opts *
 			label := v.VersionStr
 			if v.Stable {
 				label += " (stable)"
+			} else {
+				label += " (pre-release)"
 			}
 
 			versionOptions = append(versionOptions, huh.NewOption(label, v.VersionID))
@@ -260,9 +267,22 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 	ui.PrintStep(step, totalSteps, "Downloading upgrade files")
 	step++
 
-	cachedFiles, err := downloadUpgradeFiles(ctx, client, opts)
+	// Only the downloads are limited. Stopping a large forum's migration part
+	// way through would leave its database unusable.
+	downloadCtx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	defer cancel()
+
+	cachedFiles, err := downloadUpgradeFiles(downloadCtx, client, opts)
 	if err != nil {
 		return err
+	}
+
+	var addOns []string
+
+	for _, product := range opts.products {
+		if id, ok := downloads.AddOnIDs[product]; ok && cachedFiles[product] != nil {
+			addOns = append(addOns, id)
+		}
 	}
 
 	ui.Println()
@@ -293,7 +313,11 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 		}
 
 		if err := runner.ExecOrRun(ctx, "xf", nil, os.Stdin, os.Stdout, os.Stderr, "php", "cmd.php", "xf:upgrade"); err != nil {
-			return reportUpgradeFailure(ctx, err)
+			return reportUpgradeFailure(ctx, err, opts.TargetPath, addOns)
+		}
+
+		if err := upgradeAddOns(ctx, runner, addOns, opts.TargetPath); err != nil {
+			return err
 		}
 	}
 
@@ -310,10 +334,65 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 
 	if opts.SkipUpgrade {
 		ui.Println()
-		ui.PrintHint("Complete the upgrade: " + ui.Command.Render("cd "+ui.ShortHome(opts.TargetPath)) + " && " + ui.Command.Render("xf xf:upgrade"))
+		ui.PrintHint("Complete the upgrade: " + upgradeCommands(opts.TargetPath, true, addOns...))
 	}
 
 	return nil
+}
+
+// upgradeCommands returns the commands that finish an upgrade by hand. XenForo
+// treats an add-on that is already current as an error unless told to skip it,
+// which would stop the add-ons after it.
+func upgradeCommands(targetPath string, core bool, addOns ...string) string {
+	commands := []string{ui.Command.Render("cd " + quotePath(targetPath))}
+	if core {
+		commands = append(commands, ui.Command.Render("xf xf:upgrade"))
+	}
+
+	for _, id := range addOns {
+		commands = append(commands, ui.Command.Render("xf xf-addon:upgrade "+id+" --skip-unavailable"))
+	}
+
+	return strings.Join(commands, " && ")
+}
+
+// quotePath quotes a path for pasting into the user's shell. Windows shells
+// share only double quotes, which its paths can't contain.
+func quotePath(path string) string {
+	if runtime.GOOS == "windows" {
+		return `"` + path + `"`
+	}
+
+	return setup.ShellQuote(path)
+}
+
+// upgradeAddOns applies the database changes for add-ons whose files were
+// updated. XenForo skips any that are disabled or not installed. A failure
+// doesn't stop the rest, and the first one is returned.
+func upgradeAddOns(ctx context.Context, runner *environment.Runner, addOns []string, targetPath string) error {
+	var failure error
+
+	for _, id := range addOns {
+		ui.PrintSubstep("Upgrading " + id + "...")
+
+		err := runner.ExecOrRun(ctx, "xf", nil, os.Stdin, os.Stdout, os.Stderr, "php", "cmd.php", "xf-addon:upgrade", id, "--skip-unavailable", "--no-interaction")
+		if err == nil {
+			continue
+		}
+
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+
+		ui.PrintError("Could not upgrade " + id)
+		ui.PrintHint("Resolve the problem above, then finish with " + upgradeCommands(targetPath, false, id))
+
+		if failure == nil {
+			failure = clierror.Passthrough(err, "xf-addon:upgrade "+id+" failed")
+		}
+	}
+
+	return failure
 }
 
 // reportUpgradeFailure reports an xf:upgrade failure with a single error line
@@ -322,13 +401,13 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 //
 // A cancelled context is reported as the cancellation itself, before any
 // output: Ctrl-C during an upgrade is not a failure with a retry step.
-func reportUpgradeFailure(ctx context.Context, err error) error {
+func reportUpgradeFailure(ctx context.Context, err error, targetPath string, addOns []string) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
 
 	ui.PrintError("xf:upgrade failed")
-	ui.PrintHint("Start the environment with " + ui.Command.Render("xf up") + " and run " + ui.Command.Render("xf xf:upgrade") + " to finish")
+	ui.PrintHint("Start the environment with " + ui.Command.Render("xf up") + " in " + ui.Path.Render(ui.ShortHome(targetPath)) + " if it isn't running, then finish with " + upgradeCommands(targetPath, true, addOns...))
 
 	return clierror.Passthrough(err, "xf:upgrade failed")
 }
@@ -350,7 +429,7 @@ func downloadUpgradeFiles(ctx context.Context, client *customerapi.Client, opts 
 	})
 
 	if err != nil {
-		return nil, fmt.Errorf("failed to resolve upgrade selections for license %s: %w", opts.LicenseKey, err)
+		return nil, fmt.Errorf("failed to resolve upgrade selections for %s: %w", customerapi.SourceName(opts.LicenseKey), err)
 	}
 
 	for _, selection := range selections {

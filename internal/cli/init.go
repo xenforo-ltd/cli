@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
+	"github.com/xenforo-ltd/cli/internal/clierror"
 	"github.com/xenforo-ltd/cli/internal/commands/initialize"
 	"github.com/xenforo-ltd/cli/internal/completion"
 )
@@ -20,10 +23,8 @@ func newInitCommand() *cobra.Command {
 		Short: "Initialize a new XenForo development environment",
 		Long: `Initialize a new XenForo development environment.
 
-This command can operate in two modes:
-
 Fresh Install Mode (default):
-  1. Prompts for license, products, version, and admin credentials
+  1. Prompts for a license or Cloud subscription, products, version, and admin credentials
   2. Downloads XenForo files to the local cache
   3. Extracts XenForo files to the target directory
   4. Sets up Docker configuration
@@ -33,11 +34,18 @@ Fresh Install Mode (default):
   8. Runs 'composer install' if composer.json is present
   9. Runs 'xf:install' to complete the installation
 
+Cloud Restore Mode (--cloud ID --restore):
+  Run 'xf auth login --cloud-backups' first. Restores the latest completed
+  snapshot into a new directory using its existing accounts and uploads.
+  Debug and development mode are disabled. Run 'xf upgrade' afterwards
+  to test a newer release, including an available beta.
+
 Existing Directory Mode (--existing flag, or detected from src/XF.php):
   For XenForo files you already have, such as a Git checkout or a copy of a
   live forum. This mode skips downloading and needs no authentication. It sets
   up Docker configuration and builds JavaScript for XF and add-ons with
   build.json. It installs XenForo only with --up and the admin credential flags.
+  Restored Cloud copies are refused, because they keep their own private setup.
 
   1. Detects existing XenForo installation (src/XF.php)
   2. Extracts Docker configuration files
@@ -55,10 +63,14 @@ Existing Directory Mode (--existing flag, or detected from src/XF.php):
   Use --skip-build-js to skip these builds independently of Composer and
   the XenForo installer.
 
-Note: init defaults XF_DEBUG=1 and XF_DEVELOPMENT=1.
+Outside restore mode, init defaults XF_DEBUG=1 and XF_DEVELOPMENT=1.
 You can override either value via --env-file/--env.`,
 		Example: `  # Fresh install (interactive)
   xf init ./my-project
+
+  # Clean Cloud install or a separate copy with private forum data
+  xf init ./my-forum --cloud 12345
+  xf init ./forum-copy --cloud 12345 --restore
 
   # Fresh install (non-interactive)
   xf init ./my-project --license ABC123 --version 2030871 \
@@ -78,6 +90,8 @@ You can override either value via --env-file/--env.`,
 		Args: cobra.MaximumNArgs(1), GroupID: "start", RunE: runInit,
 	}
 
+	initCmd.Flags().IntVar(&initOptions.CloudID, "cloud", 0, "Cloud subscription ID from xf cloud list")
+	initCmd.Flags().BoolVar(&initOptions.Restore, "restore", false, "restore the latest completed Cloud backup in a new directory")
 	initCmd.Flags().StringVar(&initOptions.LicenseKey, "license", "", "license key")
 	initCmd.Flags().IntVar(&initOptions.VersionID, "version", 0, "version ID to install")
 	initCmd.Flags().StringSliceVar(&initOptions.Products, "products", nil, "additional products to install (e.g., xfmg,xfes)")
@@ -97,6 +111,9 @@ You can override either value via --env-file/--env.`,
 	initCmd.Flags().BoolVar(&initOptions.StartContainers, "up", false, "start containers after initialization (for --existing mode)")
 	initCmd.Flags().StringVar(&initOptions.EnvFile, "env-file", "", "path to env overrides file (KEY=VALUE lines)")
 	initCmd.Flags().StringArrayVar(&initOptions.EnvFlags, "env", nil, "environment override in KEY=VALUE format (repeatable)")
+	initCmd.MarkFlagsMutuallyExclusive("cloud", "license")
+	initCmd.MarkFlagsMutuallyExclusive("cloud", "existing")
+
 	completion.Register(initCmd, "license", completion.LicenseKeys)
 	completion.Register(initCmd, "context", completion.DockerContexts)
 
@@ -107,6 +124,9 @@ You can override either value via --env-file/--env.`,
 // Deprecated comma-separated contexts are appended after repeated --context values.
 func runInit(cmd *cobra.Command, args []string) error {
 	opts := initOptions
+	if cmd.Flags().Changed("cloud") && opts.CloudID <= 0 {
+		return clierror.Usage(fmt.Errorf("--cloud requires a positive subscription ID: %w", clierror.ErrInvalidInput))
+	}
 	opts.TargetPath = "."
 	if len(args) > 0 {
 		opts.TargetPath = args[0]

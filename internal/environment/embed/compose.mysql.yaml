@@ -22,6 +22,7 @@ services:
       - --performance-schema=ON
       - --innodb-buffer-pool-size=256M
       - --innodb-log-file-size=64M
+      - --max-allowed-packet=1G
       - --log-bin
       - --binlog-format=ROW
       - --binlog_expire_logs_seconds=604800

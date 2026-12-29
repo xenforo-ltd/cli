@@ -1,4 +1,4 @@
-package upgrade_test
+package upgrade
 
 import (
 	"archive/zip"
@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/xenforo-ltd/cli/internal/clierror"
-	"github.com/xenforo-ltd/cli/internal/commands/upgrade"
 	"github.com/xenforo-ltd/cli/internal/config"
 	"github.com/xenforo-ltd/cli/internal/xf"
 )
@@ -33,9 +32,9 @@ func TestUpgrade(t *testing.T) {
 		return
 	}
 
-	for _, scenario := range []string{"success", "same", "older", "download", "extract", "metadata", "child-failure"} {
+	for _, scenario := range []string{"success", "cloud", "same", "older", "download", "extract", "metadata", "child-failure", "skip-upgrade", "add-ons", "add-on-failure"} {
 		t.Run(scenario, func(t *testing.T) {
-			if scenario == "child-failure" && runtime.GOOS == "windows" {
+			if (scenario == "child-failure" || strings.HasPrefix(scenario, "add-on")) && runtime.GOOS == "windows" {
 				t.Skip("tool fixture requires a POSIX shell")
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -49,8 +48,16 @@ func TestUpgrade(t *testing.T) {
 			if err != nil {
 				t.Fatalf("isolated test: %v\n%s", err, output)
 			}
-			if scenario == "child-failure" && (!strings.Contains(string(output), "xf up") || !strings.Contains(string(output), "xf xf:upgrade")) {
+			if scenario == "child-failure" && !strings.Contains(string(output), "xf up") {
 				t.Fatalf("missing remediation: %s", output)
+			}
+			// Add-ons still need upgrading too. One that XenForo can't upgrade,
+			// such as one that is already current, must not stop the others.
+			if (scenario == "child-failure" || scenario == "skip-upgrade") && !strings.Contains(string(output), "installation"+quotePath("")[1:]+" && xf xf:upgrade && xf xf-addon:upgrade XFMG --skip-unavailable && xf xf-addon:upgrade XFRM --skip-unavailable") {
+				t.Fatalf("missing upgrade commands: %s", output)
+			}
+			if scenario == "add-on-failure" && (!strings.Contains(string(output), "installation"+quotePath("")[1:]+" && xf xf-addon:upgrade XFMG --skip-unavailable") || strings.Contains(string(output), "upgrade complete")) {
+				t.Fatalf("missing add-on remediation: %s", output)
 			}
 		})
 	}
@@ -76,23 +83,27 @@ func runScenario(t *testing.T, scenario string) {
 	}
 
 	var requests atomic.Int32
+	source, key, value := "license-", "license_key", "license-123"
+	if scenario == "cloud" {
+		source, key, value = "cloud-", "subscription_id", "41"
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		if r.Header.Get("Authorization") != "Bearer test-token" || r.URL.Query().Get("license_key") != "license-123" {
+		if r.Header.Get("Authorization") != "Bearer test-token" || r.URL.Query().Get(key) != value || (scenario == "cloud" && r.URL.Query().Has("license_key")) {
 			t.Errorf("unexpected request: %s authorization %q", r.URL, r.Header.Get("Authorization"))
 		}
-		switch r.URL.Path {
-		case "/api/customer-oauth2/license-downloadables":
+		switch strings.TrimPrefix(r.URL.Path, "/api/customer-oauth2/"+source) {
+		case "downloadables":
 			fmt.Fprint(w, `{"downloadables":[{"download_id":"xenforo","title":"XenForo"},{"download_id":"addon","title":"Add-on"}]}`)
-		case "/api/customer-oauth2/license-versions":
+		case "versions":
 			if r.URL.Query().Get("download_id") == "addon" {
 				fmt.Fprint(w, `{"versions":[]}`)
 			} else {
 				fmt.Fprint(w, `{"versions":[{"version_id":2030171,"version_string":"2.3.1","release_date":1700000000}]}`)
 			}
-		case "/api/customer-oauth2/license-download-info":
+		case "download-info":
 			fmt.Fprint(w, `{"download":{"version_string":"2.3.1","filename":"upgrade.zip"}}`)
-		case "/api/customer-oauth2/license-download":
+		case "download":
 			if scenario == "download" {
 				http.Error(w, "download unavailable", http.StatusServiceUnavailable)
 			} else {
@@ -122,8 +133,20 @@ func runScenario(t *testing.T, scenario string) {
 	writeFile(t, filepath.Join(installation, "compose.yaml"), "services: {}\n")
 	created := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
 	meta := &xf.Metadata{LicenseKey: "license-123", InstanceName: "my-instance", InstalledProducts: []string{"xenforo", "addon"}, InstalledVersion: "2.3.0", InstalledVersionID: 2030071, CreatedAt: created}
+	if scenario == "cloud" {
+		meta.LicenseKey = ""
+		meta.CloudID = 41
+		meta.InstalledProducts = []string{"xenforo", "xfresource"}
+	}
 	if err := xf.WriteMetadata(installation, meta); err != nil {
 		t.Fatal(err)
+	}
+	addOns := strings.HasPrefix(scenario, "add-on")
+	if addOns || scenario == "child-failure" || scenario == "skip-upgrade" {
+		meta.InstalledProducts = []string{"xenforo", "xfmg", "xfresource"}
+		if err := xf.WriteMetadata(installation, meta); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if scenario == "metadata" {
 		writeFile(t, filepath.Join(installation, ".xf.json"), "{invalid metadata")
@@ -144,10 +167,43 @@ func runScenario(t *testing.T, scenario string) {
 		}
 		t.Setenv("PATH", bin)
 	}
-	err = upgrade.Run(t.Context(), &upgrade.UpgradeOptions{TargetPath: installation, TargetVersionID: target, SkipUpgrade: scenario != "child-failure"})
+	calls := filepath.Join(dir, "calls.log")
+	if addOns {
+		// A large forum's migration can outlast any limit on the downloads.
+		downloadTimeout = time.Second
+		result := "exit 0"
+		if scenario == "add-on-failure" {
+			result = "exit 42"
+		}
+		bin := filepath.Join(dir, "bin")
+		writeFile(t, filepath.Join(bin, "docker"), `#!/bin/sh
+case " $* " in
+*' ps '*) exit 0;;
+*' xf:upgrade '*) /bin/sleep 1.5; echo core >> "`+calls+`"; exit 0;;
+*' xf-addon:upgrade XFMG --skip-unavailable --no-interaction '*) echo XFMG >> "`+calls+`"; `+result+`;;
+*' xf-addon:upgrade XFRM --skip-unavailable --no-interaction '*) echo XFRM >> "`+calls+`"; exit 0;;
+*) exit 99;;
+esac
+`)
+		if err := os.Chmod(filepath.Join(bin, "docker"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin)
+	}
+	err = Run(t.Context(), &UpgradeOptions{TargetPath: installation, TargetVersionID: target, SkipUpgrade: scenario != "child-failure" && !addOns})
+	if addOns {
+		code, failed := clierror.ExitCode(err)
+		if scenario == "add-ons" && err != nil || scenario == "add-on-failure" && (!failed || code != 42) {
+			t.Fatalf("add-on upgrade: %v", err)
+		}
+		if got := readFile(t, calls); got != "core\nXFMG\nXFRM\n" {
+			t.Fatalf("upgrades run: %q", got)
+		}
+		return
+	}
 	switch scenario {
-	case "success", "child-failure":
-		if scenario == "success" && err != nil {
+	case "success", "cloud", "skip-upgrade", "child-failure":
+		if scenario != "child-failure" && err != nil {
 			t.Fatal(err)
 		}
 		if scenario == "child-failure" {
@@ -162,7 +218,7 @@ func runScenario(t *testing.T, scenario string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.InstalledVersion != "2.3.1" || got.InstalledVersionID != 2030171 || got.LicenseKey != meta.LicenseKey || got.InstanceName != meta.InstanceName || !reflect.DeepEqual(got.InstalledProducts, meta.InstalledProducts) || !got.CreatedAt.Equal(created) {
+		if got.InstalledVersion != "2.3.1" || got.InstalledVersionID != 2030171 || got.LicenseKey != meta.LicenseKey || got.CloudID != meta.CloudID || got.InstanceName != meta.InstanceName || !reflect.DeepEqual(got.InstalledProducts, meta.InstalledProducts) || !got.CreatedAt.Equal(created) {
 			t.Fatalf("upgraded metadata: %+v", got)
 		}
 	default:

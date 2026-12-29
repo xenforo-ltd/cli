@@ -12,7 +12,8 @@ var (
 	// flagAuthStatusJSON selects JSON authentication status output.
 	flagAuthStatusJSON bool
 	// flagAuthTimeout sets the login timeout in seconds.
-	flagAuthTimeout int
+	flagAuthTimeout             int
+	flagCloud, flagCloudBackups bool
 )
 
 // newAuthCommand builds the auth command family. Its parent rejects unknown
@@ -50,6 +51,12 @@ receive the authorization when you complete the login. Keychain tokens are store
 securely. File-store tokens are plaintext, protected only by filesystem permissions.`,
 		Example: `  # Standard login (opens browser)
   xf auth login
+
+  # Include Cloud development access
+  xf auth login --cloud
+
+  # Include development and private backup access
+  xf auth login --cloud-backups
 
   # Login with custom timeout
   xf auth login --timeout 600`,
@@ -104,6 +111,8 @@ to manually refresh before the token expires.`,
 	defaultTimeout := 5 * time.Minute
 
 	authStatusCmd.Flags().BoolVar(&flagAuthStatusJSON, "json", false, "output as JSON")
+	authLoginCmd.Flags().BoolVar(&flagCloud, "cloud", false, "request Cloud development downloads")
+	authLoginCmd.Flags().BoolVar(&flagCloudBackups, "cloud-backups", false, "also request Cloud development and private backup access")
 	authLoginCmd.Flags().IntVar(&flagAuthTimeout, "timeout", int(defaultTimeout/time.Second), "timeout in seconds for browser authentication")
 
 	return authCmd
@@ -111,7 +120,7 @@ to manually refresh before the token expires.`,
 
 // runAuthLogin starts browser authentication with the configured timeout.
 func runAuthLogin(cmd *cobra.Command, args []string) error {
-	return authcommand.Login(cmd.Context(), authcommand.LoginOptions{Timeout: flagAuthTimeout})
+	return authcommand.Login(cmd.Context(), authcommand.LoginOptions{Timeout: flagAuthTimeout, Cloud: flagCloud, CloudBackups: flagCloudBackups})
 }
 
 // runAuthStatus displays authentication status in the selected format.
