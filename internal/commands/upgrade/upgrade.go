@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/xenforo-ltd/cli/internal/customerapi"
 	"github.com/xenforo-ltd/cli/internal/downloads"
 	"github.com/xenforo-ltd/cli/internal/environment"
+	"github.com/xenforo-ltd/cli/internal/setup"
 	"github.com/xenforo-ltd/cli/internal/ui"
 	"github.com/xenforo-ltd/cli/internal/xf"
 )
@@ -342,7 +344,7 @@ func executeUpgrade(ctx context.Context, opts *UpgradeOptions) error {
 // treats an add-on that is already current as an error unless told to skip it,
 // which would stop the add-ons after it.
 func upgradeCommands(targetPath string, core bool, addOns ...string) string {
-	commands := []string{ui.Command.Render("cd " + ui.ShortHome(targetPath))}
+	commands := []string{ui.Command.Render("cd " + quotePath(targetPath))}
 	if core {
 		commands = append(commands, ui.Command.Render("xf xf:upgrade"))
 	}
@@ -352,6 +354,16 @@ func upgradeCommands(targetPath string, core bool, addOns ...string) string {
 	}
 
 	return strings.Join(commands, " && ")
+}
+
+// quotePath quotes a path for pasting into the user's shell. Windows shells
+// share only double quotes, which its paths can't contain.
+func quotePath(path string) string {
+	if runtime.GOOS == "windows" {
+		return `"` + path + `"`
+	}
+
+	return setup.ShellQuote(path)
 }
 
 // upgradeAddOns applies the database changes for add-ons whose files were

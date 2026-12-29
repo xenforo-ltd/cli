@@ -53,10 +53,10 @@ func TestUpgrade(t *testing.T) {
 			}
 			// Add-ons still need upgrading too. One that XenForo can't upgrade,
 			// such as one that is already current, must not stop the others.
-			if (scenario == "child-failure" || scenario == "skip-upgrade") && !strings.Contains(string(output), "installation && xf xf:upgrade && xf xf-addon:upgrade XFMG --skip-unavailable && xf xf-addon:upgrade XFRM --skip-unavailable") {
+			if (scenario == "child-failure" || scenario == "skip-upgrade") && !strings.Contains(string(output), "installation"+quotePath("")[1:]+" && xf xf:upgrade && xf xf-addon:upgrade XFMG --skip-unavailable && xf xf-addon:upgrade XFRM --skip-unavailable") {
 				t.Fatalf("missing upgrade commands: %s", output)
 			}
-			if scenario == "add-on-failure" && (!strings.Contains(string(output), "installation && xf xf-addon:upgrade XFMG --skip-unavailable") || strings.Contains(string(output), "upgrade complete")) {
+			if scenario == "add-on-failure" && (!strings.Contains(string(output), "installation"+quotePath("")[1:]+" && xf xf-addon:upgrade XFMG --skip-unavailable") || strings.Contains(string(output), "upgrade complete")) {
 				t.Fatalf("missing add-on remediation: %s", output)
 			}
 		})
