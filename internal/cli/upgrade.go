@@ -41,7 +41,7 @@ For other installations, specify a license with --license.`,
   xf upgrade ./my-project --version 2030971
 
   # Non-interactive upgrade
-  xf upgrade ./my-project --version 2030971 --non-interactive`,
+  xf --no-interaction upgrade ./my-project --version 2030971`,
 		Args: cobra.MaximumNArgs(1), GroupID: "env", RunE: runUpgrade,
 	}
 

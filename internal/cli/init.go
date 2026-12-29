@@ -40,9 +40,12 @@ Cloud Restore Mode (--cloud ID --restore):
   Debug and development mode are disabled. Run 'xf upgrade' afterwards
   to test a newer release, including an available beta.
 
-Existing Directory Mode (--existing flag):
-  For core developers who already have XenForo source files checked out.
-  This mode skips downloading and only sets up Docker configuration.
+Existing Directory Mode (--existing flag, or detected from src/XF.php):
+  For XenForo files you already have, such as a Git checkout or a copy of a
+  live forum. This mode skips downloading and needs no authentication. It sets
+  up Docker configuration and builds JavaScript for XF and add-ons with
+  build.json. It installs XenForo only with --up and the admin credential flags.
+  Restored Cloud copies are refused, because they keep their own private setup.
 
   1. Detects existing XenForo installation (src/XF.php)
   2. Extracts Docker configuration files
