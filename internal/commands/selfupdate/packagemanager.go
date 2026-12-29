@@ -27,7 +27,8 @@ func installedExecutable() (string, error) {
 // manager recording the old version, so its own upgrade command must be used.
 //
 // Homebrew installs the cask under <prefix>/Caskroom/xf-cli/<version>/, and
-// WinGet extracts portable packages under ...\WinGet\Packages\XenForo.CLI_<source>\.
+// WinGet extracts portable packages under <root>\XenForo.CLI_<source>\. Only the
+// package directory is matched for WinGet, because its root is configurable.
 // Both expose the binary through a link, so execPath must already be resolved.
 // Separators are normalized here rather than with filepath, so a Windows path
 // is recognized on any platform.
@@ -40,8 +41,7 @@ func detectPackageManager(execPath string) (packageManager, bool) {
 			return packageManager{name: "Homebrew", upgradeCmd: "brew upgrade xf-cli"}, true
 		}
 
-		if i+2 < len(segments) && segments[i] == "winget" && segments[i+1] == "packages" &&
-			strings.HasPrefix(segments[i+2], "xenforo.cli_") {
+		if strings.HasPrefix(segments[i], "xenforo.cli_") {
 			return packageManager{name: "WinGet", upgradeCmd: "winget upgrade XenForo.CLI"}, true
 		}
 	}
