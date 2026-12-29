@@ -37,6 +37,9 @@ func printInstallFailure(ctx context.Context, err error) error {
 // formatLicenseDetails returns the license label, falling back to the key when
 // the license cannot be fetched or found.
 func formatLicenseDetails(ctx context.Context, client *customerapi.Client, key string) string {
+	if id := customerapi.CloudID(key); id > 0 {
+		return fmt.Sprintf("Cloud subscription #%d", id)
+	}
 	licenses, err := client.GetLicenses(ctx)
 	if err != nil {
 		return key

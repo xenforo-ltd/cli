@@ -18,13 +18,8 @@ import (
 	"github.com/xenforo-ltd/cli/internal/version"
 )
 
-var (
-	// errAPIError indicates the API returned an error response.
-	errAPIError = errors.New("API error")
-
-	// errAuthExpired indicates the authentication token has expired.
-	errAuthExpired = errors.New("authentication expired")
-)
+// errAuthExpired indicates the authentication token has expired.
+var errAuthExpired = errors.New("authentication expired")
 
 // Client is an authenticated HTTP client for the XenForo Customer API.
 // Concurrent refreshes are serialized within a client, and a refresh is
@@ -94,7 +89,7 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*
 		bodyBytes = data
 	}
 
-	return c.doWithRetry(ctx, method, path, bodyBytes, true)
+	return c.doWithClient(ctx, c.httpClient, method, path, bodyBytes, true)
 }
 
 // getJSON performs a GET request and decodes the JSON response into result.
@@ -117,10 +112,10 @@ func (c *Client) getJSON(ctx context.Context, path string, result any) error {
 	return nil
 }
 
-// doWithRetry sends an authenticated request and, when allowRetry is true,
+// doWithClient sends an authenticated request and, when allowRetry is true,
 // refreshes once after a 401 except for external tokens. The caller must close
 // a returned response body.
-func (c *Client) doWithRetry(ctx context.Context, method, path string, body []byte, allowRetry bool) (*http.Response, error) {
+func (c *Client) doWithClient(ctx context.Context, client *http.Client, method, path string, body []byte, allowRetry bool) (*http.Response, error) {
 	token, err := c.store.LoadToken()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load authentication token from store: %w", err)
@@ -146,7 +141,7 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body []by
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
@@ -166,7 +161,7 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body []by
 			return nil, fmt.Errorf("authentication expired and refresh failed - run 'xf auth login': %w", err)
 		}
 
-		return c.doWithRetry(ctx, method, path, body, false)
+		return c.doWithClient(ctx, client, method, path, body, false)
 	}
 
 	return resp, nil
@@ -228,6 +223,22 @@ func parseError(body []byte) (*errorResponse, error) {
 	return &errResp, nil
 }
 
+// responseError is an unsuccessful HTTP response from the API.
+type responseError struct {
+	status int
+	// message is the API's own explanation, or empty when it gave none.
+	message string
+	body    string
+}
+
+func (e *responseError) Error() string {
+	if e.message != "" {
+		return "API error: " + e.message
+	}
+
+	return fmt.Sprintf("API error (status %d): %s", e.status, strings.TrimSpace(e.body))
+}
+
 // checkResponse checks if an HTTP response indicates an error and returns a formatted error.
 func checkResponse(resp *http.Response) error {
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -239,14 +250,10 @@ func checkResponse(resp *http.Response) error {
 		return fmt.Errorf("API error (status %d): failed to read response: %w", resp.StatusCode, err)
 	}
 
-	errResp, parseErr := parseError(body)
-	if parseErr != nil {
-		return fmt.Errorf("API error (status %d): %s: %w", resp.StatusCode, string(body), parseErr)
+	result := &responseError{status: resp.StatusCode, body: string(body)}
+	if errResp, err := parseError(body); err == nil && len(errResp.Errors) > 0 {
+		result.message = errResp.Errors[0].Message
 	}
 
-	if len(errResp.Errors) == 0 {
-		return fmt.Errorf("API error (status %d): %s: %w", resp.StatusCode, string(body), errAPIError)
-	}
-
-	return fmt.Errorf("API error: %s: %w", errResp.Errors[0].Message, errAPIError)
+	return result
 }

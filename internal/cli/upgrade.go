@@ -28,10 +28,12 @@ This command:
   3. Downloads the new version
   4. Overlays new files (preserving config and data)
   5. Runs 'xf xf:upgrade' to complete the upgrade
+  6. Runs 'xf xf-addon:upgrade' for each official add-on it updated
 
 The target directory must contain an existing XenForo installation.
-If the installation was created with 'xf init', the license
-key will be detected automatically. Otherwise, use --license to specify it.`,
+For installations created with 'xf init', the license key or Cloud subscription
+is detected automatically. Cloud upgrades include eligible pre-releases.
+For other installations, specify a license with --license.`,
 		Example: `  # Interactive upgrade (prompts for version)
   xf upgrade ./my-project
 
@@ -45,7 +47,7 @@ key will be detected automatically. Otherwise, use --license to specify it.`,
 
 	upgradeCmd.Flags().StringVar(&flagUpgradeLicense, "license", "", "license key (auto-detected if not specified)")
 	upgradeCmd.Flags().IntVar(&flagUpgradeVersion, "version", 0, "target version ID")
-	upgradeCmd.Flags().BoolVar(&flagUpgradeSkipCmd, "skip-upgrade", false, "skip running xf:upgrade command")
+	upgradeCmd.Flags().BoolVar(&flagUpgradeSkipCmd, "skip-upgrade", false, "skip running xf:upgrade and add-on upgrade commands")
 	completion.Register(upgradeCmd, "license", completion.LicenseKeys)
 
 	return upgradeCmd

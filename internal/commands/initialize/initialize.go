@@ -18,6 +18,7 @@ import (
 	"github.com/xenforo-ltd/cli/internal/downloads"
 	"github.com/xenforo-ltd/cli/internal/environment"
 	"github.com/xenforo-ltd/cli/internal/setup"
+	"github.com/xenforo-ltd/cli/internal/ui"
 )
 
 // InitOptions controls fresh or existing installation setup, including product
@@ -26,6 +27,8 @@ import (
 type InitOptions struct {
 	TargetPath       string
 	LicenseKey       string
+	CloudID          int
+	Restore          bool
 	Products         []string
 	VersionID        int
 	versionString    string
@@ -50,9 +53,13 @@ type InitOptions struct {
 }
 
 // Run initializes a fresh installation or configures an existing one, with a
-// 30-minute timeout. It resolves environment overrides and updates opts in place.
+// longer timeout for a queued Cloud export. It updates opts in place.
 func Run(ctx context.Context, opts *InitOptions) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	timeout := 30 * time.Minute
+	if opts.Restore {
+		timeout = 24 * time.Hour
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	absPath, err := filepath.Abs(opts.TargetPath)
@@ -84,6 +91,21 @@ func Run(ctx context.Context, opts *InitOptions) error {
 		return err
 	}
 
+	if opts.CloudID < 0 || (opts.CloudID > 0 && (opts.ExistingOnly || opts.LicenseKey != "")) {
+		return clierror.Usage(fmt.Errorf("--cloud requires a positive subscription ID and a fresh installation: %w", clierror.ErrInvalidInput))
+	}
+	if opts.Restore {
+		if opts.CloudID > 0 {
+			opts.LicenseKey = customerapi.CloudSource(opts.CloudID)
+		}
+		return restoreCloud(ctx, opts)
+	}
+	if opts.CloudID > 0 {
+		if hasXenForo {
+			return fmt.Errorf("%s already contains XenForo, choose a new directory or run xf init without --cloud to set up its Docker environment", opts.TargetPath)
+		}
+		opts.LicenseKey = customerapi.CloudSource(opts.CloudID)
+	}
 	if hasXenForo || opts.ExistingOnly {
 		shared := &setup.Options{
 			TargetPath: opts.TargetPath, InstanceName: opts.InstanceName, SiteTitle: opts.SiteTitle,
@@ -173,30 +195,71 @@ func validateNonInteractiveFlags(opts *InitOptions) error {
 	return nil
 }
 
-// selectLicense prompts for a license with download access.
-func selectLicense(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
+// sourceClient lists what the customer can install.
+type sourceClient interface {
+	GetLicenses(ctx context.Context) ([]customerapi.License, error)
+	HasCloudScope() bool
+	CloudSubscriptions(ctx context.Context) ([]customerapi.CloudSubscription, error)
+}
+
+// installationSources lists downloadable licenses and Cloud subscriptions. A
+// Cloud failure only matters if there is no license to choose instead.
+func installationSources(ctx context.Context, client sourceClient) ([]huh.Option[string], error) {
 	licenses, err := client.GetLicenses(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to fetch licenses: %w", err)
+		return nil, fmt.Errorf("failed to fetch licenses: %w", err)
 	}
 
-	if len(licenses) == 0 {
-		return clierror.MarkAs(clierror.ErrNotFound, "no licenses found for your account")
+	sources := downloadableLicenseOptions(licenses)
+
+	if client.HasCloudScope() {
+		subs, err := client.CloudSubscriptions(ctx)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+
+		if err != nil {
+			err = fmt.Errorf("failed to fetch Cloud subscriptions: %w", err)
+			if len(sources) == 0 {
+				return nil, err
+			}
+
+			ui.PrintWarning("Your Cloud subscriptions aren't listed: " + err.Error())
+		}
+
+		for _, sub := range subs {
+			if sub.CanDownload {
+				sources = append(sources, huh.NewOption("Cloud · "+sub.Name, customerapi.CloudSource(sub.ID)))
+			}
+		}
 	}
 
-	licenseOptions := downloadableLicenseOptions(licenses)
+	if len(sources) == 0 && len(licenses) == 0 {
+		return nil, clierror.MarkAs(clierror.ErrNotFound, "no licenses found for your account")
+	}
 
-	if len(licenseOptions) == 0 {
-		return clierror.MarkAs(clierror.ErrForbidden, "no licenses with download access found")
+	if len(sources) == 0 {
+		return nil, clierror.MarkAs(clierror.ErrForbidden, "no licenses with download access found")
+	}
+
+	return sources, nil
+}
+
+// selectLicense prompts for a license or Cloud subscription with download access.
+func selectLicense(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
+	sources, err := installationSources(ctx, client)
+	if err != nil {
+		return err
 	}
 
 	if err := huh.NewSelect[string]().
-		Title("Select a license").
-		Options(licenseOptions...).
+		Title("Select an installation source").
+		Options(sources...).
 		Value(&opts.LicenseKey).
 		Run(); err != nil {
 		return clierror.Prompt(err, "license selection")
 	}
+	opts.CloudID = customerapi.CloudID(opts.LicenseKey)
 
 	return nil
 }
@@ -260,7 +323,7 @@ func runInteractiveSetup(ctx context.Context, opts *InitOptions) error {
 	if len(opts.Products) == 0 {
 		downloadables, err := client.GetLicenseDownloadables(ctx, opts.LicenseKey)
 		if err != nil {
-			return fmt.Errorf("failed to fetch available downloads for license %s: %w", opts.LicenseKey, err)
+			return fmt.Errorf("failed to fetch available downloads for %s: %w", customerapi.SourceName(opts.LicenseKey), err)
 		}
 
 		products, err := promptProducts(downloadables, nil)
@@ -277,7 +340,7 @@ func runInteractiveSetup(ctx context.Context, opts *InitOptions) error {
 
 	versions, err := client.GetLicenseVersions(ctx, opts.LicenseKey, "xenforo")
 	if err != nil {
-		return fmt.Errorf("failed to fetch XenForo versions for license %s: %w", opts.LicenseKey, err)
+		return fmt.Errorf("failed to fetch XenForo versions for %s: %w", customerapi.SourceName(opts.LicenseKey), err)
 	}
 
 	if len(versions.Versions) == 0 {

@@ -90,6 +90,10 @@ func ResolveSelections(
 		selectedCore = &coreVersions.Versions[i]
 	}
 
+	cloud := customerapi.CloudID(licenseKey) > 0
+	if cloud && selectedCore == nil {
+		return nil, fmt.Errorf("version %d is unavailable for this Cloud subscription", coreVersionID)
+	}
 	for _, product := range products {
 		if product == "xenforo" {
 			if coreVersionID == 0 {
@@ -137,6 +141,14 @@ func ResolveSelections(
 			return nil, fmt.Errorf("failed to get versions for %s: %w", product, err)
 		}
 
+		if cloud {
+			addon := cloudAddOn(versions.Versions, selectedCore.VersionID)
+			if addon == nil {
+				return nil, fmt.Errorf("no matching %s release for XenForo %s", product, selectedCore.VersionStr)
+			}
+			selections = append(selections, selection{Product: product, versionID: addon.VersionID, VersionString: addon.VersionStr, Reason: "matches Cloud release"})
+			continue
+		}
 		if len(versions.Versions) == 0 {
 			if onSkip != nil {
 				onSkip(product)
@@ -156,6 +168,27 @@ func ResolveSelections(
 	}
 
 	return selections, nil
+}
+
+// cloudAddOn returns the newest add-on release that is no newer than core and
+// belongs to the same series, or nil. Add-ons skip releases that only change
+// core, so their versions don't always match it exactly.
+func cloudAddOn(versions []customerapi.Version, coreID int) *customerapi.Version {
+	// Media Gallery prefixes the shared abbccde version ID with 90.
+	const prefix, series = 900000000, 10000
+
+	var best *customerapi.Version
+	for i := range versions {
+		id := versions[i].VersionID % prefix
+		if id > coreID || id/series != coreID/series {
+			continue
+		}
+		if best == nil || id > best.VersionID%prefix {
+			best = &versions[i]
+		}
+	}
+
+	return best
 }
 
 // resolveAddonSelection selects an add-on version from a non-empty newest-first

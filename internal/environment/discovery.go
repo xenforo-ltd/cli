@@ -27,16 +27,25 @@ func FallbackBoardURL(instanceName string) string {
 // GetURL returns the URL for accessing the XenForo site.
 // It detects OrbStack vs standard Docker.
 func (r *Runner) GetURL(ctx context.Context) (string, error) {
+	return r.serviceURL(ctx, FallbackBoardURL(r.instance), "caddy", "80")
+}
+
+// GetMailURL returns the URL of the Mailpit inbox.
+func (r *Runner) GetMailURL(ctx context.Context) (string, error) {
+	return r.serviceURL(ctx, FallbackBoardURL("mail."+r.instance), "mailpit", "8025")
+}
+
+func (r *Runner) serviceURL(ctx context.Context, orbStackURL, service, internalPort string) (string, error) {
 	isOrbStack, err := IsOrbStack(ctx)
 	if err != nil {
 		return "", err
 	}
 
 	if isOrbStack {
-		return FallbackBoardURL(r.instance), nil
+		return orbStackURL, nil
 	}
 
-	port, err := r.getServicePort(ctx, "caddy", "80")
+	port, err := r.getServicePort(ctx, service, internalPort)
 	if err != nil {
 		return "", err
 	}

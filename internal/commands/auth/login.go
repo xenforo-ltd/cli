@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/xenforo-ltd/cli/internal/auth"
@@ -12,7 +14,10 @@ import (
 )
 
 // LoginOptions sets the browser callback timeout in seconds.
-type LoginOptions struct{ Timeout int }
+type LoginOptions struct {
+	Timeout             int
+	Cloud, CloudBackups bool
+}
 
 // Login authenticates through a browser using PKCE and stores the resulting token.
 // Browser launch failure leaves the authorization URL available for manual use.
@@ -40,6 +45,12 @@ func Login(commandCtx context.Context, opts LoginOptions) error {
 		return fmt.Errorf("failed to load auth configuration: %w", err)
 	}
 
+	if opts.Cloud || opts.CloudBackups {
+		cfg.OAuth.Scopes = append(cfg.OAuth.Scopes, "cloud:development")
+	}
+	if opts.CloudBackups {
+		cfg.OAuth.Scopes = append(cfg.OAuth.Scopes, "cloud:backups")
+	}
 	client := auth.NewOAuthClient(&cfg.OAuth)
 
 	callbackServer, err := auth.NewCallbackServer(commandCtx, cfg.OAuth.RedirectPath)
@@ -102,6 +113,16 @@ func Login(commandCtx context.Context, opts LoginOptions) error {
 	if err != nil {
 		spinner.Stop()
 		return fmt.Errorf("failed to exchange authorization code for token: %w", err)
+	}
+
+	granted := strings.Fields(token.Scope)
+	if (opts.Cloud || opts.CloudBackups) && !slices.Contains(granted, "cloud:development") {
+		spinner.Stop()
+		return fmt.Errorf("access to Cloud development was not granted: %w", clierror.ErrAuthFailed)
+	}
+	if opts.CloudBackups && !slices.Contains(granted, "cloud:backups") {
+		spinner.Stop()
+		return fmt.Errorf("access to Cloud backups was not granted: %w", clierror.ErrAuthFailed)
 	}
 
 	if err := store.SaveToken(token); err != nil {

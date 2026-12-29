@@ -17,7 +17,8 @@ const metadataFilename = ".xf.json"
 // It records the license key, Docker instance name, installed products and
 // version, and creation and update times for use by init and upgrade.
 type Metadata struct {
-	LicenseKey string `json:"license_key"`
+	LicenseKey string `json:"license_key,omitempty"`
+	CloudID    int    `json:"cloud_subscription_id,omitempty"`
 
 	InstanceName string `json:"instance_name"`
 

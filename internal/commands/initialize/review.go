@@ -149,7 +149,7 @@ func runInteractiveReview(ctx context.Context, client *customerapi.Client, opts 
 
 		options := []huh.Option[string]{
 			huh.NewOption("Continue", "continue"),
-			huh.NewOption("Edit core setup (license, products, version)", "core"),
+			huh.NewOption("Edit products and version or change license", "core"),
 			huh.NewOption("Edit admin/site settings", "admin-site"),
 			huh.NewOption("Edit add-on version overrides", "addon-overrides"),
 			huh.NewOption("Edit environment values", "env"),
@@ -210,7 +210,7 @@ func printReviewSummary(ctx context.Context, client *customerapi.Client, opts *I
 	titleMap := getProductTitleMapCached(ctx, client, opts)
 
 	ui.PrintKeyValuePadded([]ui.KVPair{
-		ui.KV("License", licenseDetails),
+		ui.KV("Source", licenseDetails),
 		ui.KV("Core version", opts.versionString),
 		ui.KV("Products", formatProductNames(opts.Products, titleMap)),
 		ui.KV("Admin user", opts.AdminUser),
@@ -276,7 +276,7 @@ func editCoreSetup(ctx context.Context, client *customerapi.Client, opts *InitOp
 
 	versions, err := client.GetLicenseVersions(ctx, opts.LicenseKey, "xenforo")
 	if err != nil {
-		return fmt.Errorf("failed to fetch XenForo versions for license %s: %w", opts.LicenseKey, err)
+		return fmt.Errorf("failed to fetch XenForo versions for %s: %w", customerapi.SourceName(opts.LicenseKey), err)
 	}
 
 	if len(versions.Versions) == 0 {
@@ -309,6 +309,9 @@ func editAdminSite(opts *InitOptions) error {
 
 // editLicense selects a downloadable license and clears cached license data.
 func editLicense(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
+	if opts.CloudID > 0 {
+		return nil
+	}
 	licenses, err := client.GetLicenses(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to fetch licenses: %w", err)
@@ -334,7 +337,7 @@ func editLicense(ctx context.Context, client *customerapi.Client, opts *InitOpti
 func editProducts(ctx context.Context, client *customerapi.Client, opts *InitOptions) error {
 	downloadables, err := client.GetLicenseDownloadables(ctx, opts.LicenseKey)
 	if err != nil {
-		return fmt.Errorf("failed to fetch available downloads for license %s: %w", opts.LicenseKey, err)
+		return fmt.Errorf("failed to fetch available downloads for %s: %w", customerapi.SourceName(opts.LicenseKey), err)
 	}
 
 	products, err := promptProducts(downloadables, opts.Products)
